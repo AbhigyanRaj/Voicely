@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
-const Landing = React.lazy(() => import('./components/Landing'));
+const Hero = React.lazy(() => import('./components/Hero'));
 const EndpointsPage = React.lazy(() => import('./components/app/EndpointsPage'));
 const NewEndpointPage = React.lazy(() => import('./components/app/NewEndpointPage'));
 const EndpointDetailPage = React.lazy(() => import('./components/app/EndpointDetailPage'));
@@ -39,7 +39,7 @@ function App() {
             <Suspense fallback={<PageLoader />}>
               <PageTransition routeKey={location.pathname}>
                 <Routes location={location}>
-                  <Route path="/" element={<Landing />} />
+                  <Route path="/" element={<Hero />} />
                   {/* The signed-in app: endpoints, the keys they run on, and their sessions. */}
                   <Route path="/endpoints" element={<Page><EndpointsPage /></Page>} />
                   <Route path="/endpoints/new" element={<Page><NewEndpointPage /></Page>} />
