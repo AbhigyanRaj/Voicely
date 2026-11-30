@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { updateProfileName, setStoredUser } from '../lib/auth';
+import ProviderKeysSection from './ProviderKeysSection';
 
 /**
  * Settings.
@@ -115,13 +116,15 @@ export const SettingsPage: React.FC = () => {
           )}
         </section>
 
+        <ProviderKeysSection />
+
         <section className="mb-9">
-          <h2 className="font-display text-[18px] font-semibold mb-1">Keys and the API</h2>
+          <h2 className="font-display text-[18px] font-semibold mb-1">Endpoints and the API</h2>
           <p className="text-[14px] text-ink-2 leading-relaxed mb-3">
-            Bring your own Deepgram, Groq or Cartesia keys, and read the streaming API.
+            Make a voice agent, get its key, and stream speech to speech over one WebSocket.
           </p>
-          <Link to="/developer" className="text-[14px] text-signal hover:underline">
-            Open developer settings →
+          <Link to="/endpoints" className="text-[14px] text-signal hover:underline">
+            Open endpoints →
           </Link>
         </section>
 

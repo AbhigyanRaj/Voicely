@@ -1,328 +1,213 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Copy, ChevronRight, ChevronLeft } from 'lucide-react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { s2sUrl } from '../lib/endpoints';
 
-const CodeBlock = ({ code, language }: { code: string, language: string }) => {
+/**
+ * Public docs for developer endpoints: one WebSocket, speech in, speech out.
+ * Mirrors API.md at the repository root; keep the two in step.
+ */
+
+const Code: React.FC<{ code: string; label?: string }> = ({ code, label }) => {
   const [copied, setCopied] = useState(false);
-
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
-    <div className="relative group rounded-xl overflow-hidden bg-[#111113] border border-white/[0.04] shadow-sm font-mono text-[13px] leading-relaxed">
-      <div className="flex items-center justify-between px-4 py-2 bg-white/[0.02] border-b border-white/[0.04]">
-        <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">{language}</span>
-        <button 
-          onClick={copyToClipboard}
-          className="text-zinc-500 hover:text-white transition-colors p-1"
-          title="Copy code"
+    <div className="border border-rule rounded-panel bg-white mb-5 overflow-hidden">
+      <div className="flex items-center justify-between px-3.5 py-2 border-b border-rule bg-paper-2">
+        <span className="text-[12px] text-ink-3">{label}</span>
+        <button
+          onClick={() => { navigator.clipboard.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }}
+          className="text-[12px] text-signal hover:underline"
         >
-          {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <div className="p-4 overflow-x-auto custom-scrollbar">
-        <pre className="text-zinc-300">
-          <code>{code}</code>
-        </pre>
-      </div>
+      <pre className="text-[12.5px] leading-relaxed p-3.5 overflow-x-auto"><code>{code}</code></pre>
     </div>
   );
 };
 
-const nodeExample = `const WebSocket = require('ws');
+const H2: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => (
+  <h2 id={id} className="font-display text-[21px] font-semibold mt-11 mb-3 scroll-mt-6">{children}</h2>
+);
+const P: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="text-[15px] text-ink-2 leading-relaxed mb-4">{children}</p>
+);
+const C: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <code className="text-[13px] bg-paper-2 px-1 py-0.5 rounded">{children}</code>
+);
 
-// 1. Setup your credentials and parameters
-const TOKEN = 'vk_dev_123456789...';
-const PROMPT = encodeURIComponent('You are a helpful assistant. Keep your answers brief and conversational.');
-
-// 2. Connect to the Voicely Developer S2S Pipeline
-const ws = new WebSocket(\`wss://app.voicely.com/api/v1/stream?token=\${TOKEN}&prompt=\${PROMPT}\`);
-
-ws.on('open', () => {
-  console.log('Connected to Voicely Speech-to-Speech Engine!');
-  
-  // 3. Send 16kHz linear16 PCM binary audio over the socket
-  // Example: Streaming chunks from a microphone or Twilio
-  // setInterval(() => {
-  //   const audioChunk = get16kHzPcmAudio(); 
-  //   ws.send(audioChunk, { binary: true });
-  // }, 100);
-});
-
-ws.on('message', (data) => {
-  // 4. Receive Real-time AI Audio Responses
-  if (Buffer.isBuffer(data)) {
-    console.log('Received AI audio payload:', data.length, 'bytes');
-    // Play this chunk via speaker or stream back to phone
-  } else {
-    // The server sends JSON messages for events (e.g., connection success)
-    try {
-      const event = JSON.parse(data.toString());
-      console.log('Server Event:', event);
-    } catch (e) {
-      console.log('Message:', data.toString());
-    }
-  }
-});
-
-ws.on('close', () => console.log('Pipeline connection closed'));
-ws.on('error', (err) => console.error('Pipeline error:', err));
-`;
-
-const pythonExample = `import websocket
-import urllib.parse
-import json
-
-TOKEN = "vk_dev_123456789..."
-PROMPT = urllib.parse.quote("You are a helpful assistant. Keep your answers brief and conversational.")
-WS_URL = f"wss://app.voicely.com/api/v1/stream?token={TOKEN}&prompt={PROMPT}"
-
-def on_message(ws, message):
-    if isinstance(message, bytes):
-        print(f"Received {len(message)} bytes of AI audio payload")
-        # Play the audio chunks using pyaudio or send to phone line
-    else:
-        try:
-            event = json.loads(message)
-            print("Server Event:", event)
-        except json.JSONDecodeError:
-            print("Received text:", message)
-
-def on_error(ws, error):
-    print("Error:", error)
-
-def on_close(ws, close_status_code, close_msg):
-    print("Pipeline connection closed")
-
-def on_open(ws):
-    print("Connected to Voicely S2S!")
-    # Start a thread to record and send 16kHz linear16 PCM audio
-    # ws.send(pcm_audio_chunk, opcode=websocket.ABNF.OPCODE_BINARY)
-
-if __name__ == "__main__":
-    ws = websocket.WebSocketApp(WS_URL,
-                              on_open=on_open,
-                              on_message=on_message,
-                              on_error=on_error,
-                              on_close=on_close)
-    ws.run_forever()
-`;
-
-const steps = [
-  { id: 1, title: 'Overview' },
-  { id: 2, title: 'Connection & Auth' },
-  { id: 3, title: 'Data Formats' },
-  { id: 4, title: 'Implementation' },
-];
+const Table: React.FC<{ head: string[]; rows: React.ReactNode[][] }> = ({ head, rows }) => (
+  <div className="overflow-x-auto mb-5">
+    <table className="w-full text-[14px] border-collapse">
+      <thead>
+        <tr>{head.map(h => <th key={h} className="text-left font-medium text-ink-3 border-b border-rule py-2 pr-4">{h}</th>)}</tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}>{r.map((c, j) => <td key={j} className="align-top border-b border-rule py-2 pr-4 text-ink-2">{c}</td>)}</tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
 
 const ApiDocsPage: React.FC = () => {
-  const [currentStep, setCurrentStep] = useState(1);
+  const url = s2sUrl();
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [currentStep]);
+  const node = `// Talk to an endpoint from a WAV file: node talk.mjs question.wav
+// The WAV must be 16 kHz, mono, 16-bit. The reply is saved as reply.pcm (PCM16, 24 kHz, mono).
+import WebSocket from 'ws';
+import { readFileSync, writeFileSync } from 'fs';
 
-  const handleNext = () => {
-    if (currentStep < steps.length) setCurrentStep(currentStep + 1);
-  };
+const pcm = readFileSync(process.argv[2]).subarray(44); // skip the 44-byte WAV header
+const ws = new WebSocket('${url}?sample_rate=16000', {
+  headers: { Authorization: \`Bearer \${process.env.VOICELY_KEY}\` },
+});
 
-  const handlePrev = () => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1);
-  };
+const reply = [];
+ws.on('message', (data, isBinary) => {
+  if (isBinary) return reply.push(data);
+  const msg = JSON.parse(data);
+  if (msg.type === 'transcript' && msg.final) console.log(\`\${msg.role}: \${msg.text}\`);
+  if (msg.type === 'error') console.error(msg.code, msg.message);
+  if (msg.type !== 'ready') return;
+
+  // Send 20 ms frames in real time (640 bytes at 16 kHz), then silence so the turn ends.
+  let at = 0;
+  const timer = setInterval(() => {
+    ws.send(at < pcm.length ? pcm.subarray(at, at + 640) : Buffer.alloc(640));
+    at += 640;
+    if (at > pcm.length + 640 * 400) { clearInterval(timer); ws.send(JSON.stringify({ type: 'stop' })); }
+  }, 20);
+});
+ws.on('close', (code, reason) => {
+  writeFileSync('reply.pcm', Buffer.concat(reply));
+  console.log('closed', code, reason.toString());
+});`;
+
+  const browser = `// In the browser. Browsers cannot set WebSocket headers, so the key goes in the URL:
+// keep it on your server and hand the page a URL only when a session starts.
+const ctx = new AudioContext();
+const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
+const ws = new WebSocket(\`${url}?key=\${KEY}&sample_rate=\${ctx.sampleRate}\`);
+ws.binaryType = 'arraybuffer';
+
+let playhead = 0, playing = [];
+ws.onmessage = async (e) => {
+  if (e.data instanceof ArrayBuffer) {                  // agent voice: PCM16, 24 kHz
+    const pcm = new Int16Array(e.data);
+    const buf = ctx.createBuffer(1, pcm.length, 24000);
+    buf.getChannelData(0).set(Float32Array.from(pcm, s => s / 32768));
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(ctx.destination);
+    playhead = Math.max(playhead, ctx.currentTime); src.start(playhead); playhead += buf.duration;
+    playing.push(src);
+    return;
+  }
+  const msg = JSON.parse(e.data);
+  if (msg.type === 'interrupt') { playing.forEach(s => s.stop()); playing = []; playhead = 0; }
+  if (msg.type === 'ready') {
+    // Any worklet that posts Int16 frames works; Voicely's is at /audio-processor.js.
+    await ctx.audioWorklet.addModule('/audio-processor.js');
+    const node = new AudioWorkletNode(ctx, 'audio-processor');
+    node.port.onmessage = (m) => m.data.type === 'audio' && ws.send(m.data.buffer);
+    ctx.createMediaStreamSource(mic).connect(node);
+    node.connect(ctx.destination);
+  }
+};`;
+
+  const python = `# pip install websockets
+import asyncio, json, os, websockets
+
+async def main():
+    url = "${url}?sample_rate=16000"
+    headers = {"Authorization": f"Bearer {os.environ['VOICELY_KEY']}"}
+    async with websockets.connect(url, additional_headers=headers) as ws:
+        async for message in ws:
+            if isinstance(message, bytes):
+                handle_agent_audio(message)      # PCM16, 24 kHz, mono
+                continue
+            event = json.loads(message)
+            if event["type"] == "ready":
+                asyncio.create_task(stream_microphone(ws))   # await ws.send(pcm16_bytes)
+            elif event["type"] == "transcript" and event["final"]:
+                print(event["role"], event["text"])
+
+asyncio.run(main())`;
 
   return (
-    <div className="min-h-screen bg-[#111113] font-sans text-zinc-300">
-      <div className="max-w-4xl mx-auto px-6 sm:px-12 pt-16 pb-32">
-        {/* Navigation / Header */}
-        <div className="mb-12">
-          <Link to="/developer" className="inline-flex items-center gap-2 text-zinc-500 hover:text-white transition-colors text-sm font-medium mb-8">
-            <ArrowLeft className="w-4 h-4" />
-            Back to Developer Dashboard
-          </Link>
-          <h1 className="text-4xl font-bold text-white tracking-tight mb-4">API Usage Guide</h1>
-          <p className="text-lg text-zinc-400 max-w-2xl leading-relaxed">
-            Connect to our ultra-low latency Speech-to-Speech (S2S) engine using a single WebSocket. 
-          </p>
-        </div>
+    <div className="min-h-screen bg-paper">
+      <div className="max-w-[78ch] mx-auto px-6 pt-12 pb-24">
+        <Link to="/endpoints" className="text-[13px] text-ink-3 hover:text-signal">← Endpoints</Link>
+        <h1 className="font-display text-[34px] font-semibold tracking-tight mt-4 mb-3">Speech to speech API</h1>
+        <P>
+          One WebSocket. Stream a caller’s voice in and get your agent’s voice back, with live transcripts,
+          interruptions handled for you and sub-second turns. Each endpoint is an agent you configure in the
+          dashboard, with its own key.
+        </P>
 
-        {/* Wizard Progress Bar */}
-        <div className="flex items-center justify-between mb-12 border-b border-white/[0.04] pb-4">
-          <div className="flex items-center gap-2">
-            {steps.map((step, index) => (
-              <React.Fragment key={step.id}>
-                <div 
-                  className={`flex items-center gap-2 text-sm font-medium ${currentStep === step.id ? 'text-white' : currentStep > step.id ? 'text-zinc-500 cursor-pointer hover:text-zinc-300' : 'text-zinc-700'}`}
-                  onClick={() => currentStep > step.id && setCurrentStep(step.id)}
-                >
-                  <span className={`flex items-center justify-center w-6 h-6 rounded-full text-[11px] ${currentStep === step.id ? 'bg-white/10 text-white' : currentStep > step.id ? 'bg-white/[0.04] text-zinc-400' : 'bg-transparent border border-white/[0.04] text-zinc-600'}`}>
-                    {step.id}
-                  </span>
-                  <span className="hidden sm:inline-block">{step.title}</span>
-                </div>
-                {index < steps.length - 1 && (
-                  <div className="w-6 sm:w-12 h-px bg-white/[0.04] mx-2" />
-                )}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+        <H2 id="start">Get started</H2>
+        <ol className="list-decimal pl-5 space-y-2 text-[15px] text-ink-2 leading-relaxed mb-4">
+          <li>
+            In <Link to="/settings#provider-keys" className="text-signal hover:underline">Settings</Link>, add your own Deepgram,
+            Groq and Cartesia keys. Endpoints run on your accounts: Deepgram hears, Groq thinks, Cartesia speaks.
+          </li>
+          <li>In <Link to="/endpoints" className="text-signal hover:underline">Endpoints</Link>, create an endpoint and copy its key. It is shown once.</li>
+          <li>Connect to <C>{url}</C> and stream audio.</li>
+        </ol>
 
-        {/* Step Content */}
-        <div className="min-h-[400px]">
-          {currentStep === 1 && (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-              <h2 className="text-2xl font-semibold text-white tracking-tight mb-8">Architecture Overview</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-[#141416] border border-white/[0.04] p-6 rounded-xl shadow-sm">
-                  <h3 className="text-white font-medium mb-3 text-[14px]">Real-time Streaming</h3>
-                  <p className="text-[13px] text-zinc-500 leading-relaxed">Bidirectional streaming ensures latencies as low as 300ms from human speech to AI response.</p>
-                </div>
-                <div className="bg-[#141416] border border-white/[0.04] p-6 rounded-xl shadow-sm">
-                  <h3 className="text-white font-medium mb-3 text-[14px]">Secure Routing</h3>
-                  <p className="text-[13px] text-zinc-500 leading-relaxed">Your API keys are encrypted at rest. We act as a high-speed router securely dispatching to providers.</p>
-                </div>
-                <div className="bg-[#141416] border border-white/[0.04] p-6 rounded-xl shadow-sm">
-                  <h3 className="text-white font-medium mb-3 text-[14px]">Agnostic Pipeline</h3>
-                  <p className="text-[13px] text-zinc-500 leading-relaxed">Swap between OpenAI, Gemini, Llama, Deepgram, and Cartesia on the fly without changing your code.</p>
-                </div>
-              </div>
-            </div>
-          )}
+        <H2 id="connect">Connect</H2>
+        <Table
+          head={['', 'Value']}
+          rows={[
+            ['URL', <C>{url}</C>],
+            ['Key', <>Header <C>Authorization: Bearer vk_live_…</C>, or <C>?key=vk_live_…</C> where headers are not possible (browsers)</>],
+            ['encoding', <><C>linear16</C> (default) or <C>mulaw</C> (8 kHz telephony)</>],
+            ['sample_rate', <>For linear16: 8000, 16000 (default), 22050, 24000, 32000, 44100 or 48000</>],
+          ]}
+        />
+        <P>
+          Wait for <C>ready</C> before sending audio. Send the microphone as binary frames of little-endian 16-bit mono PCM
+          at your sample rate, about 20 ms each. The agent’s voice comes back as binary frames of 16-bit mono PCM at 24 kHz.
+        </P>
 
-          {currentStep === 2 && (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-              <h2 className="text-2xl font-semibold text-white tracking-tight mb-8">Connection & Authentication</h2>
-              
-              <div className="bg-[#18181B] border border-white/[0.04] rounded-2xl overflow-hidden shadow-sm">
-                <div className="border-b border-white/[0.04] p-6 flex flex-col md:flex-row md:items-center gap-4">
-                  <span className="px-3 py-1.5 rounded-lg bg-white/[0.04] text-white text-[11px] uppercase font-bold tracking-wider border border-white/[0.05]">WebSocket Endpoint</span>
-                  <code className="text-[13px] text-blue-400 font-mono">wss://app.voicely.com/api/v1/stream</code>
-                </div>
-                
-                <div className="p-6 sm:p-8">
-                  <p className="text-[14px] text-zinc-400 mb-8 leading-relaxed">
-                    To authenticate and configure your pipeline session, you must pass query parameters in the connection URL or through standard HTTP headers during the WebSocket handshake.
-                  </p>
-                  
-                  <h4 className="text-[11px] uppercase font-semibold tracking-wider text-zinc-500 mb-4">Connection Parameters</h4>
-                  <div className="border border-white/[0.04] rounded-xl overflow-hidden bg-transparent">
-                    <table className="w-full text-left text-[13px]">
-                      <thead className="bg-[#141416] text-zinc-400 border-b border-white/[0.04]">
-                        <tr>
-                          <th className="px-6 py-4 font-medium">Parameter</th>
-                          <th className="px-6 py-4 font-medium">Required</th>
-                          <th className="px-6 py-4 font-medium">Description</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.04]">
-                        <tr>
-                          <td className="px-6 py-4 font-mono text-blue-300 align-top">token</td>
-                          <td className="px-6 py-4 align-top"><span className="px-2.5 py-1 rounded-md bg-white/10 text-white text-[10px] font-semibold uppercase tracking-wider">Yes</span></td>
-                          <td className="px-6 py-4 text-zinc-400 leading-relaxed">
-                            Your generated Secret Key (<code className="text-zinc-300 bg-white/[0.04] px-1.5 py-0.5 rounded">vk_dev_...</code>). This tells the server which providers to use and securely decrypts your API credentials. Can also be passed via <code className="text-zinc-300 bg-white/[0.04] px-1.5 py-0.5 rounded">Authorization: Bearer</code> header.
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="px-6 py-4 font-mono text-blue-300 align-top">prompt</td>
-                          <td className="px-6 py-4 align-top"><span className="px-2.5 py-1 rounded-md bg-transparent border border-white/10 text-zinc-500 text-[10px] font-semibold uppercase tracking-wider">No</span></td>
-                          <td className="px-6 py-4 text-zinc-400 leading-relaxed">
-                            A URL-encoded string representing the System Prompt for the LLM. Defaults to a standard conversational assistant prompt if omitted.
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+        <H2 id="events">Events</H2>
+        <P>Everything that is not audio is a JSON text frame with a <C>type</C>.</P>
+        <Table
+          head={['type', 'When', 'Fields']}
+          rows={[
+            [<C>ready</C>, 'The session is live. Start sending audio.', <><C>session_id</C>, <C>input</C>, <C>output</C>, <C>endpoint</C></>],
+            [<C>transcript</C>, 'Words, as they are heard and spoken. Partials are replaced by the next message of the same role.', <><C>role</C> user | agent, <C>text</C>, <C>final</C></>],
+            [<C>interrupt</C>, 'The caller talked over the agent. Stop playing any agent audio you have queued.', '—'],
+            [<C>latency</C>, 'Time from the caller finishing to the first audio of the reply.', <><C>turn</C>, <C>ms</C></>],
+            [<C>error</C>, 'Something failed. The message says what to do.', <><C>code</C>, <C>message</C></>],
+            [<C>end</C>, 'The session ended (time limit). The socket closes next.', <C>reason</C>],
+          ]}
+        />
+        <P>To end a session, send <C>{'{"type":"stop"}'}</C> or close the socket. The transcript is kept under the endpoint’s sessions.</P>
 
-          {currentStep === 3 && (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-              <h2 className="text-2xl font-semibold text-white tracking-tight mb-8">Audio Data Formats</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#141416] border border-white/[0.04] p-6 sm:p-8 rounded-xl shadow-sm flex flex-col h-full">
-                  <h3 className="text-white font-medium mb-4 text-[15px]">Ingress (User Speech)</h3>
-                  <p className="text-[13px] text-zinc-400 leading-relaxed mb-8 flex-1">
-                    Stream binary audio directly into the WebSocket. The server expects raw uncompressed PCM audio chunks.
-                  </p>
-                  <ul className="space-y-3 mt-auto">
-                    <li className="flex items-center justify-between text-[13px] border-b border-white/[0.04] pb-3">
-                      <span className="text-zinc-500">Encoding</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">linear16</span>
-                    </li>
-                    <li className="flex items-center justify-between text-[13px] border-b border-white/[0.04] pb-3">
-                      <span className="text-zinc-500">Sample Rate</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">16000 Hz</span>
-                    </li>
-                    <li className="flex items-center justify-between text-[13px] pb-1">
-                      <span className="text-zinc-500">Channels</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">1 (Mono)</span>
-                    </li>
-                  </ul>
-                </div>
+        <H2 id="errors">Close codes</H2>
+        <Table
+          head={['Code', 'Meaning']}
+          rows={[
+            ['4001', 'Missing or invalid key (or the key was rotated)'],
+            ['4003', 'The endpoint is paused'],
+            ['4009', 'Your Deepgram, Groq or Cartesia key is missing. The error lists which'],
+            ['4029', 'Too many live sessions on this endpoint or account'],
+            ['4400', 'Unsupported encoding or sample_rate'],
+            ['1011', 'The session could not start. Usually a provider rejected your key'],
+          ]}
+        />
 
-                <div className="bg-[#141416] border border-white/[0.04] p-6 sm:p-8 rounded-xl shadow-sm flex flex-col h-full">
-                  <h3 className="text-white font-medium mb-4 text-[15px]">Egress (AI Speech)</h3>
-                  <p className="text-[13px] text-zinc-400 leading-relaxed mb-8 flex-1">
-                    The server will stream back AI-generated TTS audio as binary payloads over the same socket.
-                  </p>
-                  <ul className="space-y-3 mt-auto">
-                    <li className="flex items-center justify-between text-[13px] border-b border-white/[0.04] pb-3">
-                      <span className="text-zinc-500">Event Type</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">Binary Buffer</span>
-                    </li>
-                    <li className="flex items-center justify-between text-[13px] border-b border-white/[0.04] pb-3">
-                      <span className="text-zinc-500">Encoding</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">Model Dependent</span>
-                    </li>
-                    <li className="flex items-center justify-between text-[13px] pb-1">
-                      <span className="text-zinc-500">Initial JSON Event</span>
-                      <span className="text-white font-mono bg-white/[0.04] px-2 py-0.5 rounded">{"{ type: 'connected' }"}</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
+        <H2 id="limits">Limits</H2>
+        <P>
+          5 live sessions per endpoint, 10 per account, 30 minutes per session and 20 endpoints per account.
+          Provider usage is billed to you by Deepgram, Groq and Cartesia. Voicely does not charge for endpoints.
+        </P>
 
-          {currentStep === 4 && (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-              <h2 className="text-2xl font-semibold text-white tracking-tight mb-8">Implementation Examples</h2>
-              
-              <div className="space-y-8">
-                <CodeBlock code={nodeExample} language="Node.js" />
-                <CodeBlock code={pythonExample} language="Python" />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Wizard Controls */}
-        <div className="flex items-center justify-between mt-12 pt-8 border-t border-white/[0.04]">
-          <button
-            onClick={handlePrev}
-            disabled={currentStep === 1}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-white/[0.04] text-zinc-400 hover:text-white"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Previous
-          </button>
-          
-          <button
-            onClick={handleNext}
-            disabled={currentStep === steps.length}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed bg-white text-black hover:bg-zinc-200"
-          >
-            {currentStep === steps.length ? 'Finish' : 'Next Step'}
-            {currentStep !== steps.length && <ChevronRight className="w-4 h-4" />}
-          </button>
-        </div>
-
+        <H2 id="examples">Examples</H2>
+        <Code label="Node: a WAV file in, the reply out" code={node} />
+        <Code label="Browser: microphone and speakers" code={browser} />
+        <Code label="Python" code={python} />
       </div>
     </div>
   );

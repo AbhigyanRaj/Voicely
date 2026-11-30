@@ -47,6 +47,8 @@ export const isSpeculationPaused = (now = Date.now()) => now < speculationPaused
 export const _resumeSpeculation = () => { speculationPausedUntil = 0; };
 import Call from '../models/Call.js';
 import Module from '../models/Module.js';
+import Endpoint from '../models/Endpoint.js';
+import { buildEndpointPrompt, endpointModule } from './endpointAgent.js';
 import logger from '../utils/logger.js';
 import { getDemoAgentModule } from '../config/demoAgents.js';
 import { resolveLanguage } from '../config/languages.js';
@@ -213,7 +215,12 @@ class StreamingCallHandler extends EventEmitter {
       const voiceGender = voiceGenderFor(this.call?.selectedVoice);
       this.voiceGender = voiceGender;
 
-      if (this.call && this.call.demoAgentId) {
+      if (this.call && this.call.endpointId) {
+        // A developer endpoint: the owner's own instructions, not a script.
+        this.endpoint = await Endpoint.findById(this.call.endpointId);
+        if (!this.endpoint) throw new Error('Endpoint not found');
+        this.module = endpointModule(this.endpoint);
+      } else if (this.call && this.call.demoAgentId) {
         // Language first: it selects which persona variant is used, and it comes
         // from the caller's choice rather than from the agent.
         this.module = getDemoAgentModule(
@@ -229,7 +236,9 @@ class StreamingCallHandler extends EventEmitter {
 
       this.language = this.call?.selectedLanguage || 'en-US';
       this.borrower = this.call?.borrower || null;
-      this.systemPrompt = buildSystemPrompt(this.module, this.customerName, this.language, this.borrower);
+      this.systemPrompt = this.endpoint
+        ? buildEndpointPrompt(this.endpoint, this.language)
+        : buildSystemPrompt(this.module, this.customerName, this.language, this.borrower);
 
       logger.info(`Conversational Call Handler initialized for ${this.customerName}`);
       return true;
@@ -251,8 +260,12 @@ class StreamingCallHandler extends EventEmitter {
    *
    * @param {number} limitMs
    */
-  startTimeLimit(limitMs = 60000) {
-    if (!this.isSandbox || this.isAdmin || this.limitTimer) return;
+  startTimeLimit(limitMs = 60000, { force = false } = {}) {
+    // `force` is for endpoint sessions, which are capped by the operator rather
+    // than by the sandbox rule, and whose owner's admin flag is irrelevant.
+    if (this.limitTimer) return;
+    if (!force && (!this.isSandbox || this.isAdmin)) return;
+    if (!Number.isFinite(limitMs) || limitMs <= 0) return;
 
     logger.info(`Applying ${Math.round(limitMs / 1000)}s sandbox limit for call ${this.callSid}`);
     this.limitTimer = setTimeout(() => {
@@ -321,7 +334,9 @@ class StreamingCallHandler extends EventEmitter {
   }
 
   _applyInstruction(text) {
-    this.systemPrompt = buildSystemPrompt({ ...this.module, systemPrompt: text }, this.customerName, this.language, this.borrower);
+    this.systemPrompt = this.endpoint
+      ? buildEndpointPrompt({ ...this.endpoint.toObject?.() ?? this.endpoint, instructions: text }, this.language)
+      : buildSystemPrompt({ ...this.module, systemPrompt: text }, this.customerName, this.language, this.borrower);
     this.pendingInstruction = null;
 
     // Anything generated ahead of time was written under the old persona, and

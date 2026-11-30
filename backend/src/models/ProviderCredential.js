@@ -10,7 +10,7 @@ const providerCredentialSchema = new mongoose.Schema({
   providerName: {
     type: String,
     required: true,
-    enum: ['twilio', 'deepgram', 'gemini', 'cartesia', 'sarvam', 'google'],
+    enum: ['twilio', 'deepgram', 'groq', 'gemini', 'cartesia', 'sarvam', 'google'],
     default: 'twilio'
   },
   credentials: {

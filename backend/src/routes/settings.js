@@ -3,6 +3,9 @@ import { protect } from '../middleware/auth.js';
 import ProviderCredential from '../models/ProviderCredential.js';
 import logger from '../utils/logger.js';
 import { encrypt, decrypt } from '../utils/crypto.js';
+import {
+  PIPELINE_PROVIDER_IDS, verifyProviderKey, saveProviderKey, removeProviderKey, describeProviderKeys,
+} from '../services/providerKeys.js';
 
 const router = express.Router();
 
@@ -101,6 +104,54 @@ router.post('/providers', protect, async (req, res) => {
     res.json({ success: true, message: 'Provider credentials saved successfully' });
   } catch (error) {
     logger.error('Error saving provider:', error);
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+/**
+ * Provider keys for developer endpoints.
+ *
+ * Endpoint sessions run on the owner's own Deepgram, Groq and Cartesia keys.
+ * A key is checked with its provider before it is saved, stored encrypted, and
+ * never returned: the dashboard sees only whether it is set and its last four.
+ */
+router.get('/provider-keys', protect, async (req, res) => {
+  try {
+    res.json({ success: true, providers: await describeProviderKeys(req.user._id) });
+  } catch (error) {
+    logger.error('Error reading provider keys:', error);
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.put('/provider-keys/:provider', protect, async (req, res) => {
+  try {
+    const { provider } = req.params;
+    if (!PIPELINE_PROVIDER_IDS.includes(provider)) {
+      return res.status(404).json({ success: false, error: 'Unknown provider' });
+    }
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    const check = await verifyProviderKey(provider, key);
+    if (!check.ok) return res.status(422).json({ success: false, error: check.reason });
+
+    await saveProviderKey(req.user._id, provider, key);
+    res.json({ success: true, providers: await describeProviderKeys(req.user._id) });
+  } catch (error) {
+    logger.error('Error saving provider key:', error);
+    res.status(500).json({ success: false, error: 'Server error' });
+  }
+});
+
+router.delete('/provider-keys/:provider', protect, async (req, res) => {
+  try {
+    const { provider } = req.params;
+    if (!PIPELINE_PROVIDER_IDS.includes(provider)) {
+      return res.status(404).json({ success: false, error: 'Unknown provider' });
+    }
+    await removeProviderKey(req.user._id, provider);
+    res.json({ success: true, providers: await describeProviderKeys(req.user._id) });
+  } catch (error) {
+    logger.error('Error removing provider key:', error);
     res.status(500).json({ success: false, error: 'Server error' });
   }
 });

@@ -34,7 +34,7 @@ export const CodeSection: React.FC = () => {
               </div>
               <pre className="p-6 text-xs font-mono overflow-x-auto leading-relaxed custom-scrollbar">
 <div><span className="text-zinc-500">const</span> <span className="text-zinc-300">ws</span> <span className="text-zinc-500">= new</span> <span className="text-zinc-300">WebSocket</span><span className="text-zinc-500">(</span></div>
-<div>  <span className="text-zinc-400">'wss://app.voicely.com/api/v1/stream?token=vk_dev_...'</span></div>
+<div>  <span className="text-zinc-400">'wss://voicely-api-qj5r.onrender.com/api/v1/s2s?key=vk_live_...'</span></div>
 <div><span className="text-zinc-500">);</span></div>
 <br/>
 <div><span className="text-zinc-300">ws</span><span className="text-zinc-500">.</span><span className="text-zinc-300">on</span><span className="text-zinc-500">(</span><span className="text-zinc-400">'open'</span><span className="text-zinc-500">, () =&gt; {"{"}</span></div>

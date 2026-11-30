@@ -39,7 +39,7 @@ import moduleRoutes from './routes/modules.js';
 import callRoutes from './routes/calls.js';
 import workspaceRoutes from './routes/workspaces.js';
 import settingsRoutes from './routes/settings.js';
-import developerRoutes from './routes/developer.js';
+import endpointRoutes from './routes/endpoints.js';
 import apiRoutes from './routes/api.js';
 import { setupMediaStreamWebSocket } from './controllers/mediaStreamController.js';
 // Cartesia "Kendra": what the sandbox uses unless the agent names another voice.
@@ -156,7 +156,7 @@ const startServer = async () => {
     // Initialize WebSocket servers in noServer mode
     const mediaStreamWss = setupMediaStreamWebSocket();
     const liveCallWss = initializeLiveCallWebSocket();
-    const developerStreamWss = (await import('./websocket/developerStreamServer.js')).setupDeveloperStreamWebSocket();
+    const s2sWss = (await import('./websocket/s2sServer.js')).setupS2SWebSocket();
 
     // Handle manual WebSocket upgrade dispatching.
     //
@@ -185,9 +185,10 @@ const startServer = async () => {
         liveCallWss.handleUpgrade(request, socket, head, (ws) => {
           liveCallWss.emit('connection', ws, request);
         });
-      } else if (pathname === '/api/v1/stream') {
-        developerStreamWss.handleUpgrade(request, socket, head, (ws) => {
-          developerStreamWss.emit('connection', ws, request);
+      } else if (pathname === '/api/v1/s2s') {
+        // Developer endpoints: speech to speech on the owner's provider keys.
+        s2sWss.handleUpgrade(request, socket, head, (ws) => {
+          s2sWss.emit('connection', ws, request);
         });
       } else {
         logger.warn(`Rejected WebSocket upgrade for unknown path: ${pathname}`);
@@ -263,7 +264,7 @@ app.use('/api/v1/modules', moduleRoutes);
 app.use('/api/v1/calls', callRoutes);
 app.use('/api/v1/workspaces', workspaceRoutes);
 app.use('/api/v1/settings', settingsRoutes);
-app.use('/api/v1/developer', developerRoutes);
+app.use('/api/v1/endpoints', endpointRoutes);
 app.use('/api/v1/stats', statsRoutes);
 app.use('/api/v1', apiRoutes);
 

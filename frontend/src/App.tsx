@@ -9,7 +9,7 @@ const ConversationsPage = React.lazy(() => import('./components/collections/Conv
 const ConversationDetail = React.lazy(() => import('./components/collections/ConversationDetail'));
 const ScriptsPage = React.lazy(() => import('./components/collections/ScriptsPage'));
 const SettingsPage = React.lazy(() => import('./components/SettingsPage'));
-const DeveloperPage = React.lazy(() => import('./components/DeveloperPage'));
+const EndpointsPage = React.lazy(() => import('./components/EndpointsPage'));
 const ApiDocsPage = React.lazy(() => import('./components/ApiDocsPage'));
 const NotFoundPage = React.lazy(() => import('./components/NotFoundPage'));
 import PageLoader from './components/PageLoader';
@@ -83,13 +83,14 @@ function App() {
                       </DashboardLayout>
                     </ProtectedRoute>
                   } />
-                  <Route path="/developer" element={
+                  <Route path="/endpoints" element={
                     <ProtectedRoute>
                       <DashboardLayout>
-                        <DeveloperPage />
+                        <EndpointsPage />
                       </DashboardLayout>
                     </ProtectedRoute>
                   } />
+                  <Route path="/developer" element={<Navigate to="/endpoints" replace />} />
                   <Route path="/developer/docs" element={<ApiDocsPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>

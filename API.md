@@ -1,171 +1,101 @@
-# Voicely API Documentation
+# Voicely speech-to-speech API
 
-Welcome to the Voicely API! Our REST API allows you to programmatically manage your Voice Agents, initiate automated outbound calls, fetch call analytics, and manage developer keys.
+One WebSocket per conversation: stream a caller's voice in, get your agent's voice back, with live transcripts, interruptions and sub-second turns.
 
-## Base URL
+Production host: `wss://voicely-api-qj5r.onrender.com` (REST under `https://voicely-api-qj5r.onrender.com/api/v1`).
+
+## Before you connect
+
+1. **Provider keys.** In the dashboard, Settings → Provider keys, add your own **Deepgram** (speech to text), **Groq** (language model) and **Cartesia** (text to speech) keys. Sessions run on your accounts and are billed to you by those providers. Voicely never substitutes its own keys: if one is missing, the session is refused (close code `4009`).
+2. **An endpoint.** Endpoints → New endpoint: name, instructions, optional first line, language, voice. You get a key like `vk_live_…` once. Only its hash is stored; if you lose it, make a new one (the old one stops working at once).
+
+## Connect
+
 ```
-https://your-domain.com/api
-```
-*(In local development, use `http://localhost:5001/api` or your configured PORT)*
-
-## Authentication
-All private API requests require authentication. 
-
-You can authenticate using a **Developer API Key** (generated from the Developers tab in the dashboard).
-
-Include the API Key in the `Authorization` header of your HTTP requests:
-```http
-Authorization: Bearer <YOUR_API_KEY>
+wss://voicely-api-qj5r.onrender.com/api/v1/s2s?sample_rate=16000
+Authorization: Bearer vk_live_...
 ```
 
----
+| Parameter | Values |
+| :--- | :--- |
+| Key | `Authorization: Bearer vk_live_…` header, or `?key=vk_live_…` where headers are impossible (browsers). Keep keys on your server. |
+| `encoding` | `linear16` (default) or `mulaw` (8 kHz) |
+| `sample_rate` | For `linear16`: `8000`, `16000` (default), `22050`, `24000`, `32000`, `44100`, `48000` |
 
-## 1. Calls
+## Audio
 
-### Initiate a Call
-Trigger an automated outbound call to a specific phone number.
+- **In:** binary frames of little-endian, signed 16-bit, mono PCM at your `sample_rate` (or 8 kHz mu-law), about 20 ms each. Start sending after `ready`; audio sent before it is dropped.
+- **Out:** binary frames of little-endian, signed 16-bit, mono PCM at **24 kHz**. Play them back to back.
 
-**Endpoint:** `POST /calls/initiate`
-**Access:** Private
+## Events (JSON text frames)
 
-**Request Body:**
+| `type` | Meaning | Fields |
+| :--- | :--- | :--- |
+| `ready` | The session is live | `session_id`, `endpoint {id, name}`, `language`, `input {encoding, sample_rate}`, `output {encoding, sample_rate}` |
+| `transcript` | Words heard (`user`) or spoken (`agent`). A non-final message is replaced by the next one of the same role. An empty agent partial means the agent was interrupted and that sentence was abandoned. | `role`, `text`, `final` |
+| `interrupt` | The caller talked over the agent. Drop any agent audio you have queued. | |
+| `latency` | Time from the caller finishing to the first audio of the reply | `turn`, `ms`, `stages {think, speak}` |
+| `error` | Something failed | `code`, `message` (and `missing` for `missing_provider_keys`) |
+| `end` | The session ended, for example at the time limit. The socket closes next. | `reason` |
+
+Example:
+
 ```json
-{
-  "to": "+1234567890",
-  "name": "John Doe",
-  "moduleId": "64a7c8f...",
-  "language": "en-US",
-  "ttsProvider": "cartesia", 
-  "voiceId": "47c38ca4-..." 
-}
+{"type":"ready","session_id":"674a…","endpoint":{"id":"674a…","name":"Order support"},"language":"English","input":{"encoding":"linear16","sample_rate":16000},"output":{"encoding":"linear16","sample_rate":24000}}
+{"type":"transcript","role":"agent","text":"Hi, this is Acme support.","final":true}
+{"type":"transcript","role":"user","text":"Where is my order","final":true}
+{"type":"latency","turn":1,"ms":712,"stages":{"think":388,"speak":324}}
 ```
 
-### Get Call History
-Fetch the history of all calls in the workspace.
+**From the client:** binary audio, and `{"type":"stop"}` to end the session (or just close the socket). The transcript is saved under the endpoint's sessions in the dashboard.
 
-**Endpoint:** `GET /calls/history`
-**Access:** Private
+## Close codes
 
-### Get Call Details
-Fetch details for a specific call by ID.
+| Code | Meaning |
+| :--- | :--- |
+| `4001` | Missing or invalid key, or the key was rotated |
+| `4003` | The endpoint is paused |
+| `4009` | A provider key (Deepgram, Groq or Cartesia) is missing; the error lists which |
+| `4029` | Too many live sessions on this endpoint or account |
+| `4400` | Unsupported `encoding` or `sample_rate` |
+| `1011` | The session could not start, usually because a provider rejected your key |
+| `1000` | Normal close |
 
-**Endpoint:** `GET /calls/:id`
-**Access:** Private
+## Limits
 
----
+| | Default |
+| :--- | :--- |
+| Live sessions per endpoint | 5 |
+| Live sessions per account | 10 |
+| Session length | 30 minutes |
+| Endpoints per account | 20 |
 
-## 2. Voice Agents (Modules)
+## Examples
 
-### List Voice Agents
-Fetch all Voice Agents (Modules) available in your workspace.
+- **Node:** [`examples/s2s-node.mjs`](./examples/s2s-node.mjs) streams a WAV file to an endpoint and saves the reply as `reply.wav`.
+  ```bash
+  npm install ws
+  VOICELY_KEY=vk_live_... node examples/s2s-node.mjs question.wav
+  ```
+- **Browser and Python:** see the docs page in the app (`/developer/docs`).
 
-**Endpoint:** `GET /modules`
-**Access:** Private
+## Dashboard REST API
 
-### Create a Voice Agent
-Programmatically create a new Voice Agent persona.
+Used by the dashboard, authenticated with the signed-in user's session token (`Authorization: Bearer <JWT>`). Endpoint keys only open `/api/v1/s2s`; they cannot call these.
 
-**Endpoint:** `POST /modules`
-**Access:** Private
+| Method | Path | |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/endpoints/options` | Languages, pipeline, your provider-key status, limits |
+| `GET` | `/api/v1/endpoints` | Your endpoints |
+| `POST` | `/api/v1/endpoints` | Create: `{ name, instructions?, greeting?, language?, voiceId? }` → `{ endpoint, key }` (key shown once) |
+| `GET` | `/api/v1/endpoints/:id` | One endpoint |
+| `PATCH` | `/api/v1/endpoints/:id` | Update any of the fields above, or `status: "active" \| "paused"` |
+| `POST` | `/api/v1/endpoints/:id/rotate-key` | New key; the old one stops working → `{ endpoint, key }` |
+| `DELETE` | `/api/v1/endpoints/:id` | Delete |
+| `POST` | `/api/v1/endpoints/:id/test-token` | A 10-minute token for `?token=` on `/api/v1/s2s` (dashboard testing) |
+| `GET` | `/api/v1/endpoints/:id/sessions` | The last 20 sessions with transcripts |
+| `GET` | `/api/v1/settings/provider-keys` | Which provider keys are set, and their last four characters |
+| `PUT` | `/api/v1/settings/provider-keys/:provider` | `deepgram`, `groq` or `cartesia`; body `{ key }`. Checked with the provider first (`422` if rejected). |
+| `DELETE` | `/api/v1/settings/provider-keys/:provider` | Remove a key |
 
-**Request Body:**
-```json
-{
-  "name": "Customer Support Agent",
-  "systemPrompt": "You are a helpful support agent...",
-  "questions": [
-    { "question": "How can I help you today?", "order": 0 }
-  ]
-}
-```
-
-### Get Agent Details
-Fetch details of a specific Voice Agent.
-
-**Endpoint:** `GET /modules/:id`
-**Access:** Private
-
-### Update Agent
-Update an existing Voice Agent.
-
-**Endpoint:** `PUT /modules/:id`
-**Access:** Private
-
-### Delete Agent
-Delete an existing Voice Agent.
-
-**Endpoint:** `DELETE /modules/:id`
-**Access:** Private
-
----
-
-## 3. Leads & Analytics
-
-### Get Lead Timeline
-Get the lifecycle timeline for a specific phone number.
-
-**Endpoint:** `GET /leads/timeline`
-**Access:** Private
-**Query Parameters:**
-- `phoneNumber` (required): The phone number to query.
-- `workspaceId` (required): The workspace context.
-
----
-
-## 4. Developer Tools
-
-### Get Pipeline Options
-Get available STT, LLM, and TTS models for the developer sandbox.
-
-**Endpoint:** `GET /developer/options`
-**Access:** Private
-
-### Get Developer Keys
-List all generated API keys.
-
-**Endpoint:** `GET /developer/keys`
-**Access:** Private
-
-### Create Developer Key
-Generate a new API key with specific pipeline configuration.
-
-**Endpoint:** `POST /developer/keys`
-**Access:** Private
-**Request Body:**
-```json
-{
-  "name": "Production Key",
-  "pipelineConfig": {
-    "sttModel": "deepgram-nova",
-    "llmModel": "gemini-1.5-flash",
-    "ttsModel": "cartesia-sonic"
-  }
-}
-```
-
-### Delete Developer Key
-Revoke an existing API key.
-
-**Endpoint:** `DELETE /developer/keys/:id`
-**Access:** Private
-
----
-
-## 5. Webhooks & Real-Time Streams (Public)
-
-Voicely heavily utilizes WebSockets for low-latency audio processing.
-
-- **Twilio Status Webhook:** `POST /calls/status`
-- **Twilio TwiML Webhook:** `POST /calls/handle-call`
-- **Twilio Media Streams:** `wss://your-domain.com/api/streams/twilio` (Handled automatically by the system when a call is placed).
-- **Live Call UI Sync:** `wss://your-domain.com/live-call` (For dashboard UI updates).
-- **Developer Stream:** `wss://your-domain.com/api/v1/stream` (For advanced programmatic stream handling).
-
-## Error Handling
-The API uses standard HTTP status codes:
-- `200 OK`: Request successful.
-- `400 Bad Request`: Invalid parameters.
-- `401 Unauthorized`: Missing or invalid API Key.
-- `404 Not Found`: Resource does not exist.
-- `429 Too Many Requests`: Rate limit exceeded (Default: 100 requests / 15 min).
-- `500 Internal Server Error`: Server-side issue.
+Other routes: `GET /api/v1/health` (liveness), `GET /api/v1/metrics` (latency percentiles per pipeline stage, public).

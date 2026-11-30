@@ -2,6 +2,7 @@ import { WebSocketServer } from 'ws';
 import jwt from 'jsonwebtoken';
 import DeepgramService from '../services/deepgramService.js';
 import Call from '../models/Call.js';
+import Endpoint from '../models/Endpoint.js';
 import StreamingCallHandler from '../services/streamingCallHandler.js';
 import { createTTS } from '../services/ttsFactory.js';
 import { performDeepAnalysis } from '../config/gemini.js';
@@ -13,6 +14,7 @@ import { resolveLanguage } from '../config/languages.js';
 import { t } from '../config/callStrings.js';
 import Backchannel, { STABLE_FOR_MS } from '../services/backchannel.js';
 import logger from '../utils/logger.js';
+import { createSessionOutput, API_OUTPUT } from '../websocket/sessionOutput.js';
 
 // Store active streaming sessions
 const activeSessions = new Map();
@@ -105,7 +107,7 @@ const fireBackchannel = (sessionData) => {
  * out over the same `media` frames the TTS path uses, so the client needs no new
  * playback code for it.
  */
-const playGreeting = async (ws, sessionData, callHandler, { voiceId, language, isWebCall, apiKey, streamSid, callId }) => {
+const playGreeting = async (ws, sessionData, callHandler, { voiceId, language, isWebCall, apiKey, streamSid, callId, out, emitTranscript }) => {
   try {
     const text = greetingTextFor(callHandler.module, callHandler.voiceGender);
     if (!text) return;
@@ -135,16 +137,12 @@ const playGreeting = async (ws, sessionData, callHandler, { voiceId, language, i
       sessionData.bargeIn.noteAgentAudio(
         Buffer.byteLength(frame.payload, 'base64'), frame.encoding, frame.sampleRate
       );
-      ws.send(JSON.stringify({
-        event: 'media',
-        streamSid,
-        media: { payload: frame.payload, encoding: frame.encoding, sampleRate: frame.sampleRate },
-      }));
+      out.media(streamSid, frame.payload, frame.encoding, frame.sampleRate);
     }
 
     // Recorded in the conversation, or turn one greets the user all over again.
     callHandler.noteGreetingSpoken(text);
-    broadcastTranscriptUpdate(callId, { source: 'ai', text, isFinal: true, turnId: 0 });
+    emitTranscript(callId, { source: 'ai', text, isFinal: true, turnId: 0 });
 
     // Roughly how long the opener takes to play out, after which a genuine
     // interrupt is just a normal turn again.
@@ -170,6 +168,22 @@ const handleCallCompletion = async (callSid, sessionData) => {
   try {
     const call = await Call.findOne({ twilioCallSid: callSid });
     if (!call || !sessionData.callHandler) return;
+
+    // Endpoint sessions are someone else's agent on their own keys: keep the
+    // transcript and the duration, and do not run the collections analysis
+    // (it is collections-specific and would run on the platform's LLM key).
+    if (call.source === 'api') {
+      const seconds = Math.max(0, Math.floor((Date.now() - call.createdAt.getTime()) / 1000));
+      call.status = 'completed';
+      call.duration = seconds;
+      call.transcription = sessionData.callHandler.chatHistory;
+      await call.save();
+      if (call.endpointId) {
+        await Endpoint.updateOne({ _id: call.endpointId }, { $inc: { 'usage.seconds': seconds } });
+      }
+      logger.info(`Endpoint session ${callSid} saved (${seconds}s)`);
+      return;
+    }
 
     let module;
     if (call.demoAgentId) {
@@ -264,11 +278,45 @@ export function setupMediaStreamWebSocket(server = null) {
     noServer: true
   });
 
-  mediaStreamWss.on('connection', (ws, req) => {
+  mediaStreamWss.on('connection', (ws, req) => handleSessionConnection(ws, req));
+
+  logger.success('Media Stream WebSocket server initialized (Manual Dispatch Mode)');
+  return mediaStreamWss;
+}
+
+/**
+ * Run one voice session on a connected socket.
+ *
+ * Shared by the in-browser sandbox (/api/streams/browser, platform keys, the
+ * original JSON protocol) and developer endpoints (/api/v1/s2s via
+ * websocket/s2sServer.js, the owner's keys, the binary + JSON protocol in
+ * websocket/sessionOutput.js).
+ *
+ * @param {import('ws').WebSocket} ws
+ * @param {import('http').IncomingMessage} req
+ * @param {object} [opts]
+ * @param {'sandbox'|'api'} [opts.mode]
+ * @param {string} [opts.callSid]      api: the Call row s2sServer created
+ * @param {{stt: string, llm: string, tts: string}} [opts.keys] api: the owner's provider keys
+ * @param {'linear16'|'mulaw'} [opts.inputEncoding]
+ * @param {number} [opts.sampleRate]
+ * @param {number} [opts.maxSessionMs]
+ * @param {{id: string, name: string}} [opts.endpoint]
+ * @param {() => void} [opts.onClose]
+ */
+export function handleSessionConnection(ws, req, opts = {}) {
+    const api = opts.mode === 'api';
+    const out = createSessionOutput(ws, { mode: api ? 'api' : 'sandbox' });
+    // Transcripts go to the /live-call subscribers (the sandbox UI) and, for
+    // endpoint sessions, down the session's own socket.
+    const emitTranscript = (callId, data) => {
+      broadcastTranscriptUpdate(callId, data);
+      out.transcript(data);
+    };
     const url = new URL(req.url, `http://${req.headers.host}`);
     
     // Authenticate browser sandbox requests (optional for demo agents)
-    if (url.pathname === '/api/streams/browser') {
+    if (!api && url.pathname === '/api/streams/browser') {
       const token = url.searchParams.get('token');
       if (token && token !== 'null') {
         try {
@@ -281,7 +329,7 @@ export function setupMediaStreamWebSocket(server = null) {
       }
     }
 
-    logger.info(`New Twilio Media Stream connection initiated from ${req.socket.remoteAddress}`);
+    logger.info(`New Twilio Media Stream connection initiated from ${req.socket?.remoteAddress}`);
 
     let streamSid = null;
     let callSid = null;
@@ -323,7 +371,7 @@ export function setupMediaStreamWebSocket(server = null) {
     };
     const connectedAt = performance.now();
 
-    ws.on('message', async (message, isBinary) => {
+    const onMessage = async (message, isBinary, internal = false) => {
       try {
         // Browser sandbox clients send raw PCM frames as binary. Twilio's
         // protocol wraps audio in base64 inside JSON, which costs 36% more
@@ -346,6 +394,13 @@ export function setupMediaStreamWebSocket(server = null) {
 
         const messageString = message.toString();
         const msg = JSON.parse(messageString);
+
+        // Endpoint clients speak the small protocol, where `stop` is the only
+        // command; the session itself is started server-side (below).
+        if (api && !internal) {
+          if (msg?.type === 'stop') msg.event = 'stop';
+          else return;
+        }
         
         if (msg.event !== 'media') {
             logger.info(`WebSocket received event: ${msg.event}`);
@@ -372,10 +427,16 @@ export function setupMediaStreamWebSocket(server = null) {
               }
 
               if (call) {
-                // Sessions run on the server's own provider keys.
-                const llmApiKey = null;
-                const ttsApiKey = null;
-                const sttApiKey = null;
+                // Sandbox sessions run on the server's own provider keys (null
+                // means the platform key). Endpoint sessions run only on the
+                // endpoint owner's keys, which s2sServer resolved and checked;
+                // there is no fallback to the platform's.
+                const llmApiKey = api ? opts.keys?.llm : null;
+                const ttsApiKey = api ? opts.keys?.tts : null;
+                const sttApiKey = api ? opts.keys?.stt : null;
+                if (api && !(llmApiKey && ttsApiKey && sttApiKey)) {
+                  throw new Error('Endpoint session started without its provider keys');
+                }
                 const isBrowserSandbox = true;
 
                 // Open the STT socket. Deepgram's handshake is ~900ms from
@@ -390,9 +451,10 @@ export function setupMediaStreamWebSocket(server = null) {
                 // AudioContext rate and says so via ?sampleRate=; anything that
                 // does not declare a rate (Twilio, or an older cached bundle
                 // still posting base64 mulaw) keeps the 8 kHz mulaw contract.
-                const declaredRate = Number(url.searchParams.get('sampleRate'));
-                const isLinearClient =
-                  isBrowserSandbox && Number.isFinite(declaredRate) && declaredRate > 0;
+                const declaredRate = api ? Number(opts.sampleRate) : Number(url.searchParams.get('sampleRate'));
+                const isLinearClient = api
+                  ? opts.inputEncoding !== 'mulaw'
+                  : isBrowserSandbox && Number.isFinite(declaredRate) && declaredRate > 0;
                 sessionData.inputEncoding = isLinearClient ? 'linear16' : 'mulaw';
 
                 // The session's language decides both the Deepgram model and the
@@ -498,12 +560,7 @@ export function setupMediaStreamWebSocket(server = null) {
                       if (sessionData.voiceFailureReported) return;
                       sessionData.voiceFailureReported = true;
                       count('tts.session_failed');
-                      if (ws.readyState === ws.OPEN) {
-                        ws.send(JSON.stringify({
-                          event: 'voice_error',
-                          message: t('voiceUnavailable', lang.sttLang)
-                        }));
-                      }
+                      out.voiceError(t('voiceUnavailable', lang.sttLang));
                     };
                     tts.on('synthesisFailed', reportVoiceFailure);
                     tts.on('transportError', reportVoiceFailure);
@@ -537,9 +594,7 @@ export function setupMediaStreamWebSocket(server = null) {
                         record('backchannel.ahead_of_reply', performance.now() - sessionData.backchannelAt);
                         sessionData.backchannelAt = null;
                       }
-                      ws.send(JSON.stringify({
-                        event: 'media', streamSid, media: { payload, encoding, sampleRate },
-                      }));
+                      out.media(streamSid, payload, encoding, sampleRate);
                       return;
                     }
 
@@ -580,15 +635,11 @@ export function setupMediaStreamWebSocket(server = null) {
                       );
                     }
 
-                    ws.send(JSON.stringify({
-                      event: 'media',
-                      streamSid: streamSid,
-                      media: { payload: payload, encoding, sampleRate }
-                    }));
+                    out.media(streamSid, payload, encoding, sampleRate);
 
                     // Strictly after the audio it describes, so the badge can
                     // never appear before the reply it belongs to.
-                    if (turnLatency) ws.send(JSON.stringify(turnLatency));
+                    if (turnLatency) out.latency(turnLatency);
                   }
                 });
 
@@ -601,7 +652,7 @@ export function setupMediaStreamWebSocket(server = null) {
                 const flushAiPartial = () => {
                   sessionData.aiPartialTimer = null;
                   if (!sessionData.aiPartialText) return;
-                  broadcastTranscriptUpdate(call._id.toString(), {
+                  emitTranscript(call._id.toString(), {
                     source: 'ai',
                     text: sessionData.aiPartialText,
                     isFinal: false,
@@ -626,16 +677,17 @@ export function setupMediaStreamWebSocket(server = null) {
                     sessionData.aiPartialTimer = null;
                   }
                   sessionData.aiPartialText = '';
-                  broadcastTranscriptUpdate(call._id.toString(), {
+                  emitTranscript(call._id.toString(), {
                     source: 'ai', text: fullText, isFinal: true, turnId: sessionData.turnId
                   });
                 });
 
                 callHandler.on('callEnded', () => {
                   sessionData.bargeIn.noteAgentSilent();
-                  if (ws.readyState === ws.OPEN) {
-                     ws.send(JSON.stringify({ event: 'end' }));
-                  }
+                  out.end('session_ended');
+                  // An endpoint client is told and then let go; the sandbox UI
+                  // closes its own socket.
+                  if (api) setTimeout(() => { if (ws.readyState === ws.OPEN) ws.close(1000, 'Session ended'); }, 1500);
                 });
 
 
@@ -664,9 +716,7 @@ export function setupMediaStreamWebSocket(server = null) {
                       count('barge_in.triggered');
                       sessionData.bargeIn.noteTriggered();
 
-                      if (ws.readyState === ws.OPEN) {
-                        ws.send(JSON.stringify({ event: 'clear', streamSid }));
-                      }
+                      out.clear(streamSid);
                       if (sessionData.tts) {
                         if (typeof sessionData.tts.clear === 'function') {
                           sessionData.tts.clear();
@@ -711,7 +761,7 @@ export function setupMediaStreamWebSocket(server = null) {
                       // The half-spoken sentence is never coming back, so the
                       // client should stop showing it. Only audio was cleared
                       // before, leaving the abandoned text on screen for good.
-                      broadcastTranscriptUpdate(call._id.toString(), {
+                      emitTranscript(call._id.toString(), {
                         source: 'ai', text: '', isFinal: false, turnId: sessionData.turnId
                       });
                     }
@@ -722,7 +772,7 @@ export function setupMediaStreamWebSocket(server = null) {
                       // stopped; this puts the LLM to work inside that window.
                       // Nothing is spoken unless the final transcript confirms it.
                       sessionData.callHandler.speculate(data.text, data.confidence);
-                      broadcastTranscriptUpdate(call._id.toString(), { source: 'user', text: data.text, isFinal: false });
+                      emitTranscript(call._id.toString(), { source: 'user', text: data.text, isFinal: false });
 
                       // And fill the rest of that window with the sound a person
                       // makes while you are still finishing. Gated on the reply
@@ -797,7 +847,7 @@ export function setupMediaStreamWebSocket(server = null) {
 
                     if (sessionData.callHandler) {
                       try {
-                        broadcastTranscriptUpdate(call._id.toString(), { source: 'user', text: fullUtterance, isFinal: true });
+                        emitTranscript(call._id.toString(), { source: 'user', text: fullUtterance, isFinal: true });
                         await sessionData.callHandler.processFinalTranscript(fullUtterance, averageConfidence);
                       } catch (aiError) {
                         logger.error('Error processing AI response in media stream:', aiError);
@@ -817,7 +867,7 @@ export function setupMediaStreamWebSocket(server = null) {
                           sessionData.tts.flush();
                         }
                         // And show it, so the transcript matches what was heard.
-                        broadcastTranscriptUpdate(call._id.toString(), {
+                        emitTranscript(call._id.toString(), {
                           source: 'ai', text: errorFallback, isFinal: true, turnId: sessionData.turnId
                         });
                       }
@@ -870,13 +920,21 @@ export function setupMediaStreamWebSocket(server = null) {
 
                 // Signal to frontend that the sandbox is fully ready
                 if (isBrowserSandbox && ws.readyState === ws.OPEN) {
-                  ws.send(JSON.stringify({ event: 'ready' }));
+                  out.ready(api ? {
+                    session_id: call._id.toString(),
+                    endpoint: opts.endpoint || null,
+                    language: lang.label,
+                    input: { encoding: isLinearClient ? 'linear16' : 'mulaw', sample_rate: isLinearClient ? declaredRate : 8000 },
+                    output: API_OUTPUT,
+                  } : undefined);
                   record('session.cold_start', performance.now() - connectedAt);
                 }
 
                 // The countdown the user watches starts when they are told the
                 // session is ready, so the server's clock has to start here too.
-                callHandler.startTimeLimit();
+                // Endpoint sessions get the operator's cap instead.
+                if (api) callHandler.startTimeLimit(opts.maxSessionMs, { force: true });
+                else callHandler.startTimeLimit();
 
                 // Store session
                 activeSessions.set(callSid, {
@@ -898,6 +956,8 @@ export function setupMediaStreamWebSocket(server = null) {
                   apiKey: ttsApiKey,
                   streamSid,
                   callId: call._id.toString(),
+                  out,
+                  emitTranscript,
                 });
               } else {
                 logger.error(`Critical Error: Call record not found for SID ${callSid}.`);
@@ -905,21 +965,12 @@ export function setupMediaStreamWebSocket(server = null) {
                 // "Setting up the sandbox" forever -- which is exactly what
                 // happens when the database is unreachable, because connectDB
                 // swallows its own connection error and the server boots anyway.
-                if (ws.readyState === ws.OPEN) {
-                  ws.send(JSON.stringify({
-                    event: 'error',
-                    message: t('sessionNotFound', langHint)
-                  }));
-                }
+                out.error(t('sessionNotFound', langHint), 'session_not_found');
               }
             } catch (err) {
               logger.error('Failed to init Media Stream Session', err);
-              if (ws.readyState === ws.OPEN) {
-                ws.send(JSON.stringify({
-                  event: 'error',
-                  message: t('pipelineFailed', langHint)
-                }));
-              }
+              out.error(t('pipelineFailed', langHint), 'pipeline_failed');
+              if (api && ws.readyState === ws.OPEN) ws.close(1011, 'Session failed to start');
             }
 
             break;
@@ -942,13 +993,7 @@ export function setupMediaStreamWebSocket(server = null) {
               // them arbitrarily expensive.
               const instruction = msg.instruction.slice(0, 2000);
               const result = sessionData.callHandler.updateInstruction(instruction);
-              if (ws.readyState === ws.OPEN) {
-                ws.send(JSON.stringify({
-                  event: 'prompt_updated',
-                  applied: result.applied,
-                  queued: result.queued,
-                }));
-              }
+              out.promptUpdated({ applied: result.applied, queued: result.queued });
             }
             break;
 
@@ -984,7 +1029,7 @@ export function setupMediaStreamWebSocket(server = null) {
       } catch (error) {
         logger.error('Error processing Media Stream message', error);
       }
-    });
+    };
 
     ws.on('close', async (code, reason) => {
       try {
@@ -1031,10 +1076,16 @@ export function setupMediaStreamWebSocket(server = null) {
       logger.error('Twilio Media Stream WebSocket error', error);
       if (callSid) activeSessions.delete(callSid);
     });
-  });
 
-  logger.success('Media Stream WebSocket server initialized (Manual Dispatch Mode)');
-  return mediaStreamWss;
+    ws.on('message', (message, isBinary) => onMessage(message, isBinary));
+    if (typeof opts.onClose === 'function') ws.on('close', opts.onClose);
+
+    // An endpoint session starts as soon as it is authenticated: there is no
+    // client `start` message in its protocol.
+    if (api) {
+      const start = { event: 'start', start: { callSid: opts.callSid, streamSid: opts.callSid } };
+      onMessage(Buffer.from(JSON.stringify(start)), false, true);
+    }
 }
 
 /**

@@ -28,7 +28,7 @@ const Navbar: React.FC = () => {
   const navItems = [
     { name: 'My Voice Agents', path: '/modules', icon: <Layers className="w-4 h-4" /> },
     { name: 'Dashboard', path: '/today', icon: <BarChart3 className="w-4 h-4" /> },
-    { name: 'Developers', path: '/developer', icon: <Code className="w-4 h-4" /> },
+    { name: 'Endpoints', path: '/endpoints', icon: <Code className="w-4 h-4" /> },
     { name: 'Settings', path: '/settings', icon: <Settings className="w-4 h-4" /> },
   ];
 

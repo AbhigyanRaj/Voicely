@@ -1,428 +1,149 @@
-<div align="center">
-
-<br />
-
-<img src="https://img.shields.io/badge/VOICELY-OPEN_SOURCE-blue?style=for-the-badge&logo=github&logoColor=white" alt="Voicely Open Source" />
-
-<br />
-<br />
-
 # Voicely
 
-**The open-source, ultra-low latency Speech-to-Speech AI voice agent platform.**  
-Build, deploy, and orchestrate AI phone agents in minutes — not months.
+**Real-time voice agents in Indian languages, and a speech-to-speech API to build your own.**
 
-<br />
+Talk to an agent in the browser in seconds, or create an endpoint, get a key, and stream a caller's voice in and the agent's voice back over one WebSocket.
 
-[![MIT License](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](./LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](./CONTRIBUTING.md)
-[![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://reactjs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://typescriptlang.org)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://mongodb.com)
-
-<br />
-
-[Live Demo](https://voicely.vercel.app) · [API Docs](./API.md) · [Report Bug](https://github.com/AbhigyanRaj/Voicely/issues) · [Request Feature](https://github.com/AbhigyanRaj/Voicely/issues)
-
-</div>
+[withvoicely.in](https://withvoicely.in) · [API docs](./API.md)
 
 ---
 
-## What is Voicely?
+## Two ways to use it
 
-Voicely is a **100% open-source**, self-hostable platform for building production-grade AI voice agents. It connects real-time telephony (Twilio), state-of-the-art LLMs (Gemini, Groq), and ultra-low latency TTS (Cartesia, Sarvam AI) into a single, seamless platform — with a beautiful dashboard, an analytics engine, and a full developer API.
+| | Sandbox | Endpoints (API) |
+| :--- | :--- | :--- |
+| **What** | Talk to a demo agent or your own script in the browser | Your own voice agent, reachable from any app over `wss://…/api/v1/s2s` |
+| **Who pays the providers** | Voicely (time-limited sessions) | You: sessions run on **your own** Deepgram, Groq and Cartesia keys |
+| **Setup** | None | Add three provider keys in Settings, create an endpoint, copy its key |
 
-We built Voicely because powerful voice AI shouldn't be locked behind $10,000/month enterprise contracts. Fork it, self-host it, extend it.
+Endpoint sessions never fall back to Voicely's keys: if one of the three is missing, the session is refused with a message saying which.
 
+## Endpoints in three steps
+
+1. **Settings → Provider keys.** Paste your Deepgram, Groq and Cartesia keys. Each is checked with its provider, stored encrypted, and never shown again (only its last four characters).
+2. **Endpoints → New endpoint.** Give it a name, instructions, an optional first line, a language and a voice. Copy the `vk_live_…` key; only its hash is stored.
+3. **Connect.**
+
+```js
+import WebSocket from 'ws';
+
+const ws = new WebSocket('wss://<your-api-host>/api/v1/s2s?sample_rate=16000', {
+  headers: { Authorization: `Bearer ${process.env.VOICELY_KEY}` },
+});
+
+ws.on('message', (data, isBinary) => {
+  if (isBinary) return speaker.play(data);          // agent voice: PCM16, 24 kHz, mono
+  const msg = JSON.parse(data);
+  if (msg.type === 'ready') mic.on('frame', (pcm16) => ws.send(pcm16)); // 16 kHz PCM16 frames
+  if (msg.type === 'transcript') console.log(msg.role, msg.text);
+  if (msg.type === 'interrupt') speaker.stop();      // the caller talked over the agent
+});
 ```
-Incoming Call → Twilio Media Streams → Deepgram STT → Gemini/Groq LLM → Cartesia/Sarvam TTS → Caller
-                                                  ↕
-                                        Live Dashboard Sync (WebSocket)
-```
 
----
+The full protocol (events, close codes, limits, Node, browser and Python examples) is in [API.md](./API.md). A runnable client that talks to an endpoint from a WAV file is in [`examples/s2s-node.mjs`](./examples/s2s-node.mjs).
 
-## Core Features
+You can also test any endpoint from the dashboard (**Test → Talk to it**). It uses the same protocol, on your keys, with a 10-minute token instead of the endpoint key.
 
-| Feature | Description |
-|---|---|
-| **Voice Agent Builder** | Create custom AI personas with system prompts, dynamic Q&A scripts, and per-agent voice/language selection. |
-| **Outbound Campaign Manager** | Upload a CSV of contacts and run fully automated bulk outbound AI call campaigns. |
-| **Ultra-Low Latency S2S** | Real-time bidirectional audio streaming over WebSockets for natural, sub-second conversational AI. |
-| **Analytics & Evaluation Engine** | Post-call semantic analysis — sentiment, intent tier, objection tracking, and AI-scored lead qualification. |
-| **Voice Sandbox** | Test any agent live in your browser before deploying to real phone calls — no phone number required. |
-| **Developer API** | Generate API keys and trigger calls, manage agents, and query analytics programmatically. |
-| **Telegram Intel Bridge** | Receive live call summaries and AI evaluation results directly in your Telegram. |
-| **BYOK (Bring Your Own Keys)** | Connect your own Twilio, Cartesia, Gemini, and Deepgram keys from the Settings UI. Zero vendor lock-in. |
-| **Multi-Language Support** | English, Hindi, and regional Indian languages via Cartesia and Sarvam AI voice engines. |
+## What makes the conversation feel live
 
----
+Every session, sandbox or endpoint, runs on the same engine:
+
+- **Streaming everywhere:** Deepgram streams the transcript, Groq streams the reply, and Cartesia speaks each clause as soon as it is written.
+- **Speculative replies:** the reply starts generating from the interim transcript while Deepgram is still deciding the caller has finished.
+- **Barge-in:** the caller can interrupt at any time. Interruptions are gated on speech energy, word count and confidence, so a cough does not cut the agent off.
+- **Backchannel:** a short "mm" or "हाँ" fills the gap while the reply is on its way.
+- **Six languages:** English, Hindi, Tamil, Telugu, Marathi and Bengali, each with its own speech model and voices. The agent is told to speak only the chosen language.
+
+Turn latency (caller stops speaking → first audio of the reply) is measured on every turn and published at `GET /api/v1/metrics` as `turn.mouth_to_ear`.
 
 ## Architecture
 
-Voicely uses a deliberately simple **monolithic architecture** — a single Node.js/Express backend and a React SPA frontend. This makes it trivial to understand, fork, and self-host.
-
-The REST API is completely stateless (all session data in MongoDB), so horizontal scaling behind a load balancer works out of the box.
-
 ```mermaid
-graph TD
-    subgraph "Frontend (React + Vite + Tailwind)"
-        FE["Dashboard & Analytics UI"]
-        WS_CLIENT["Voice Sandbox WebSocket Client"]
-    end
-
-    subgraph "Backend (Node.js / Express)"
-        REST["REST API Gateway\n/api/auth, /api/calls, /api/modules"]
-        TWILIO_WS["Twilio Media Stream Handler\n/api/streams/twiml · /api/streams/media"]
-        LIVE_WS["Live Call Sync Server\n/live-call (JWT WebSocket)"]
-        SCHEDULER["Bulk Call Scheduler (Bull Queue)"]
-    end
-
-    subgraph "AI Processing Layer"
-        STT["Deepgram Nova-2 (Real-time STT)"]
-        LLM["Gemini 1.5 Flash / Groq (LLM)"]
-        TTS["Cartesia Sonic / Sarvam AI (TTS)"]
-        EVAL["Post-Call Evaluation Engine"]
-    end
-
-    subgraph "Data Layer"
-        DB[("MongoDB Atlas")]
-        CACHE["Redis (Audio + Session Cache)"]
-    end
-
-    subgraph "External Services"
-        TWILIO["Twilio Voice API"]
-        TELEGRAM["Telegram Bot API"]
-    end
-
-    FE <-->|HTTP + JSON| REST
-    WS_CLIENT <-->|WebSocket| LIVE_WS
-    REST <-->|HTTP| TWILIO
-    TWILIO <-->|WebSocket Media Stream| TWILIO_WS
-    TWILIO_WS --> STT --> LLM --> TTS --> TWILIO_WS
-    TWILIO_WS --> LIVE_WS
-    EVAL --> TELEGRAM
-    REST <--> DB
-    TWILIO_WS <--> CACHE
-    SCHEDULER --> REST
+graph LR
+    B[Browser sandbox] -- "/api/streams/browser" --> E
+    C[Your app] -- "/api/v1/s2s + vk_live key" --> S[S2S gateway<br/>key check, owner's provider keys,<br/>limits]
+    S --> E[Session engine<br/>turn taking, barge-in,<br/>speculation, backchannel]
+    E <--> D[Deepgram<br/>speech to text]
+    E <--> G[Groq<br/>language model]
+    E <--> T[Cartesia<br/>text to speech]
+    E --> M[(MongoDB<br/>endpoints, sessions,<br/>encrypted keys)]
+    W[Dashboard<br/>React] -- REST --> A[API<br/>Express] --> M
 ```
 
-### Call Flow (Step-by-Step)
+- **Sandbox** sessions use Voicely's keys and the original sandbox protocol.
+- **Endpoint** sessions go through the S2S gateway (`backend/src/websocket/s2sServer.js`). It authenticates the key, loads and decrypts the owner's three provider keys, enforces limits, records the session and hands it to the same engine (`backend/src/controllers/mediaStreamController.js`) with a binary + JSON protocol (`backend/src/websocket/sessionOutput.js`).
 
-1. **Outbound Trigger:** A campaign or API call hits `/api/calls/initiate`, which calls the Twilio REST API to dial the customer.
-2. **Media Stream Established:** Twilio calls back to `/api/streams/twiml`, which returns TwiML instructing Twilio to open a WebSocket to `/api/streams/media`.
-3. **Real-Time STT:** Incoming audio chunks (G.711 μ-Law) stream to Deepgram Nova-2 over a persistent WebSocket connection.
-4. **LLM Response:** Deepgram final transcripts are dispatched to Gemini 1.5 Flash (or Groq) with the agent's system prompt and conversation history.
-5. **TTS Synthesis:** The LLM response is streamed to Cartesia (or Sarvam AI) and the synthesized audio is immediately piped back through Twilio — achieving barge-in-capable, fully duplex conversation.
-6. **Live Dashboard Sync:** The `/live-call` WebSocket server broadcasts real-time transcripts and events to any connected dashboard session.
-7. **Post-Call Evaluation:** On call completion, a final evaluation prompt is sent to Gemini to analyze the conversation — generating intent tier, sentiment, and a structured lead qualification result.
+## Tech stack
 
----
-
-## Tech Stack
-
-### Backend
 | Layer | Technology |
-|---|---|
-| Runtime | Node.js 18+, ES Modules |
-| Framework | Express.js |
-| WebSockets | `ws` library (Twilio Media + Live Dashboard) |
-| Database ORM | Mongoose 8 |
-| Authentication | JWT (RS256), Google OAuth 2.0 |
-| Logging | Pino (structured JSON logging) |
-| Security | Helmet, express-rate-limit |
-| Validation | Zod |
+| :--- | :--- |
+| Backend | Node.js 20, Express, `ws`, Mongoose, Zod, pino |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, React Router |
+| Voice | Deepgram (nova-2 / nova-3), Groq, Cartesia (WebSocket streaming) |
+| Data | MongoDB; provider keys encrypted with AES-256 |
+| Tests | Jest + mongodb-memory-server (backend), Vitest + Testing Library (frontend) |
+| Hosting | Render (backend, Docker), Vercel (frontend) |
 
-### Frontend
-| Layer | Technology |
-|---|---|
-| Framework | React 18, TypeScript |
-| Build Tool | Vite 7 |
-| Styling | Tailwind CSS v4 |
-| Data Fetching | TanStack Query (React Query) v5 |
-| Routing | React Router v7 |
-| Auth | `@react-oauth/google` |
+## Run it yourself
 
-### AI / Voice Providers
-| Provider | Role |
-|---|---|
-| **Deepgram Nova-2** | Real-time Speech-to-Text (STT) |
-| **Google Gemini 1.5 Flash** | Primary LLM (reasoning + evaluation) |
-| **Groq (Llama 3)** | Alternative low-latency LLM |
-| **Cartesia Sonic** | Ultra-low latency TTS (English) |
-| **Sarvam AI** | Regional language TTS (Hindi + Indian languages) |
-| **Google Cloud TTS** | Fallback TTS provider |
-| **Twilio Voice** | Telephony backbone (PSTN calls + Media Streams) |
-
----
-
-## Self-Hosting Guide
-
-### Prerequisites
-
-- **Node.js** v18 or higher
-- **MongoDB** instance (MongoDB Atlas M0 Free is sufficient to start)
-- **Twilio Account** with a phone number and Media Streams enabled
-- **Deepgram API Key** (for real-time STT)
-- **Gemini API Key** (`gemini-1.5-flash`)
-- **Cartesia API Key** (for English TTS)
-
----
-
-### 1. Clone the Repository
+Requires Node 20 and MongoDB.
 
 ```bash
-git clone https://github.com/AbhigyanRaj/Voicely.git
-cd Voicely
-```
+git clone https://github.com/AbhigyanRaj/Voicely.git && cd Voicely
 
----
-
-### 2. Backend Setup
-
-Create `backend/.env` from the example:
-
-```bash
-cp backend/.env.example backend/.env
-```
-
-Then populate your values:
-
-```env
-# Core
-PORT=5001
-NODE_ENV=development
-JWT_SECRET=your_super_secret_jwt_key_minimum_32_chars
-
-# Database
-MONGODB_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net/voicely
-
-# Google OAuth (for dashboard login)
-GOOGLE_CLIENT_ID=your_google_oauth_client_id
-
-# Optional: Redis (for audio caching - falls back to in-memory if not set)
-REDIS_URL=redis://localhost:6379
-```
-
-> **Note:** Twilio, Cartesia, Deepgram, and Gemini API keys are configured **per-workspace** directly from the Voicely Settings UI and stored encrypted in MongoDB. You do **not** need to hardcode them in `.env`.
-
-Install dependencies and start the dev server:
-
-```bash
 cd backend
+cp .env.example .env        # MONGODB_URI, JWT_SECRET, ENCRYPTION_KEY, and the platform's
+npm install                 # DEEPGRAM_API_KEY, GROQ_API_KEY, CARTESIA_API_KEY (used by the sandbox)
+npm run dev                 # http://localhost:5001
+
+cd ../frontend
+cp .env.example .env        # VITE_API_URL=http://localhost:5001/api/v1, VITE_WS_URL=ws://localhost:5001
 npm install
-npm run dev
+npm run dev                 # http://localhost:5173
 ```
 
-The API server will start on `http://localhost:5001`.
+Optional backend settings for endpoints:
 
----
+| Variable | Default | |
+| :--- | :--- | :--- |
+| `S2S_MAX_SESSIONS_PER_ENDPOINT` | 5 | Live sessions per endpoint |
+| `S2S_MAX_SESSIONS_PER_USER` | 10 | Live sessions per account |
+| `S2S_MAX_SESSION_MINUTES` | 30 | Longest session |
+| `MAX_ENDPOINTS_PER_USER` | 20 | Endpoints per account |
 
-### 3. Frontend Setup
-
-Create `frontend/.env`:
-
-```env
-VITE_API_URL=http://localhost:5001/api
-VITE_WS_URL=ws://localhost:5001
-VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id
-```
-
-Install dependencies and start:
+## Tests
 
 ```bash
-cd frontend
-npm install
-npm run dev
+cd backend && npm test      # 432 tests, including the session engine end to end with fake providers
+cd frontend && npm test     # component tests
 ```
 
-The dashboard will be available at `http://localhost:5173`.
+CI (`.github/workflows/ci.yml`) runs both suites, the frontend typecheck and the production build on every push to `main`.
 
----
-
-### 4. Twilio Webhook Configuration (Local Development)
-
-Live phone calls require Twilio to reach your local backend. Use [ngrok](https://ngrok.com) or [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) to expose port 5001:
-
-```bash
-ngrok http 5001
-```
-
-In your [Twilio Console](https://console.twilio.com), update your phone number's voice webhook to:
+## Project structure
 
 ```
-https://<your-ngrok-id>.ngrok.io/api/calls/twiml
+backend/src
+  controllers/mediaStreamController.js   the session engine (sandbox and endpoints)
+  websocket/s2sServer.js                 /api/v1/s2s: auth, provider keys, limits
+  websocket/sessionOutput.js             the two wire protocols
+  routes/endpoints.js                    endpoint CRUD, key rotation, test tokens, sessions
+  routes/settings.js                     provider keys (checked, encrypted, masked)
+  services/                              Deepgram, Cartesia, turn handling, barge-in, backchannel
+  config/languages.js                    languages, speech models and default voices
+frontend/src
+  components/EndpointsPage.tsx           create, test, edit, rotate, sessions
+  components/ProviderKeysSection.tsx     Settings > Provider keys
+  components/ApiDocsPage.tsx             /developer/docs
+  components/VoiceSandbox.tsx            the in-browser sandbox
+examples/s2s-node.mjs                    a WAV file in, the agent's reply out
 ```
-
-For the Voice Sandbox (browser-based), also update the browser stream URL to:
-```
-https://<your-ngrok-id>.ngrok.io/api/streams/twiml
-```
-
----
-
-### 5. Verify the Setup
-
-Once both servers are running, navigate to `http://localhost:5173`:
-
-1. Sign in with Google or create an email account.
-2. Go to **Settings** → add your Twilio, Gemini, Cartesia, and Deepgram credentials.
-3. Go to **My Agents** → create your first voice module.
-4. Try the **Voice Sandbox** to test your agent live in the browser.
-5. Go to **Campaigns** → upload a CSV and launch an outbound campaign.
-
----
-
-## Project Structure
-
-```
-Voicely/
-├── backend/
-│   └── src/
-│       ├── controllers/         # Route handlers (auth, calls, modules, analytics)
-│       ├── middleware/          # JWT auth, rate limiting, request validation
-│       ├── models/              # Mongoose schemas (User, Call, Module, Lead, ...)
-│       ├── routes/              # Express route definitions
-│       ├── services/            # Core business logic
-│       │   ├── streamingCallHandler.js   # Main real-time S2S pipeline
-│       │   ├── hybridTTS.js              # Multi-provider TTS orchestrator
-│       │   ├── cartesiaService.js        # Cartesia Sonic integration
-│       │   ├── sarvamService.js          # Sarvam AI integration
-│       │   ├── deepgramService.js        # Deepgram STT integration
-│       │   └── schedulerService.js       # Bulk campaign queue
-│       ├── utils/               # Logger, cache, DB utils, env validator
-│       ├── validators/          # Zod validation schemas
-│       └── websocket/
-│           └── liveCallServer.js         # JWT-secured live transcript WebSocket
-│
-├── frontend/
-│   └── src/
-│       ├── components/          # All React UI components
-│       │   ├── AnalyticsPage.tsx         # Full analytics dashboard
-│       │   ├── CreateModule.tsx          # Voice agent builder wizard
-│       │   ├── VoiceSandbox.tsx          # In-browser live test interface
-│       │   └── LiveCallModal.tsx         # Real-time call monitor
-│       ├── contexts/            # React contexts (AuthContext)
-│       ├── lib/                 # API helpers, auth, TTS config, queryClient
-│       └── pages/               # Page-level route components
-│
-├── API.md                       # Full REST API documentation
-├── CONTRIBUTING.md              # Contribution guidelines
-├── render.yaml                  # Render.com deployment config
-└── vercel.json                  # Vercel deployment config
-```
-
----
 
 ## Deployment
 
-### Deploy to Render + Vercel (Recommended for Free Tier)
-
-**Backend → Render:**
-
-```yaml
-# render.yaml (already included in repo)
-services:
-  - type: web
-    name: voicely-backend
-    env: node
-    buildCommand: cd backend && npm install
-    startCommand: cd backend && npm start
-```
-
-Push to GitHub and connect your repo in the [Render Dashboard](https://render.com). Add your environment variables in the Render service settings.
-
-**Frontend → Vercel:**
-
-```bash
-cd frontend
-npx vercel --prod
-```
-
-Set `VITE_API_URL` to your Render backend URL in the Vercel project settings.
-
----
-
-### Enterprise Scaling (AWS)
-
-For production workloads, the monolithic architecture scales horizontally behind an Application Load Balancer with sticky sessions for WebSockets.
-
-| Component | Technology | Projected Capacity |
-|---|---|---|
-| API + Dashboard | AWS ECS / Fargate (auto-scaling) | 100,000+ concurrent users |
-| WebSocket (Live Calls) | ALB with sticky sessions | 5,000–20,000+ concurrent streams |
-| Database | MongoDB Atlas M40+ (dedicated) | Unlimited (sharded) |
-| Cache | AWS ElastiCache (Redis) | Sub-millisecond audio cache |
-
----
-
-## REST API
-
-Voicely exposes a full REST API for programmatic control. Generate an API key from the **Developer** tab in the dashboard.
-
-```bash
-# Trigger an outbound AI call
-curl -X POST https://your-voicely-instance.com/api/calls/initiate \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "moduleId": "your_module_id",
-    "customerName": "Priya Sharma",
-    "phoneNumber": "+919876543210"
-  }'
-```
-
-**→ [Full API Reference](./API.md)**
-
----
+- **Backend:** Render web service from `backend/Dockerfile` (Node 20). Set the variables in `backend/.env.example`. WebSockets are served on the same port.
+- **Frontend:** Vercel, building `frontend` with `VITE_API_URL` and `VITE_WS_URL` pointing at the backend.
 
 ## Contributing
 
-Contributions are what make open source great. All contributions are welcome — from bug fixes and docs to new TTS adapters or LLM integrations.
-
-### Getting Started
-
-1. **Fork** the repository.
-2. **Create a branch:** `git checkout -b feat/your-feature-name`
-3. **Make your changes** and write clear, descriptive commits.
-4. **Push** your branch: `git push origin feat/your-feature-name`
-5. **Open a Pull Request** — describe what you changed and why.
-
-### Good First Issues
-
-Check the [Issues](https://github.com/AbhigyanRaj/Voicely/issues) tab for issues labeled `good first issue`. These are the best place to start.
-
-### Areas We'd Love Help With
-
-- **New TTS Adapters** — ElevenLabs, OpenAI TTS, Azure Cognitive Services
-- **New LLM Adapters** — Claude, Mistral, local Ollama models
-- **Internationalization** — More regional language support
-- **Mobile Dashboard** — React Native companion app
-- **Test Coverage** — Unit and integration tests for the call pipeline
-
-**→ [Read CONTRIBUTING.md](./CONTRIBUTING.md)**
-
----
-
-## License
-
-Distributed under the **MIT License**. You are free to use, modify, distribute, and self-host Voicely — for personal or commercial projects — without any fees or restrictions.
-
-See [LICENSE](./LICENSE) for the full text.
-
----
-
-<div align="center">
-
-**Built by the Voicely Community**
-
-<br />
-
-**Star this repo** if Voicely helps you ship faster — it helps more developers find the project.
-
-<br />
-
-[![Star on GitHub](https://img.shields.io/github/stars/AbhigyanRaj/Voicely?style=social)](https://github.com/AbhigyanRaj/Voicely)
-
-</div>
+Issues and pull requests are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md).

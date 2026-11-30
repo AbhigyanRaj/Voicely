@@ -38,6 +38,11 @@ const marks = {
       <line x1="5.5" y1="10.5" x2="8.5" y2="10.5" />
     </>
   ),
+  endpoints: (
+    <>
+      <path d="M2.5 8 H5 L6.5 4.5 L9.5 11.5 L11 8 H13.5" />
+    </>
+  ),
   settings: (
     <>
       <line x1="2.5" y1="5.5" x2="13.5" y2="5.5" />
@@ -90,6 +95,7 @@ export const Sidebar: React.FC = () => {
     { name: 'Today', path: '/today', mark: 'today' },
     { name: 'Conversations', path: '/conversations', mark: 'conversations' },
     { name: 'Scripts', path: '/scripts', mark: 'scripts' },
+    { name: 'Endpoints', path: '/endpoints', mark: 'endpoints' },
   ] as const;
 
   const rowClass = (isActive: boolean) =>

@@ -173,8 +173,15 @@ const callSchema = new mongoose.Schema({
   },
   source: {
     type: String,
-    enum: ['web', 'automatic_scheduler'],
+    // 'api': a session on a developer endpoint (/api/v1/s2s), run on the
+    // endpoint owner's own provider keys.
+    enum: ['web', 'automatic_scheduler', 'api'],
     default: 'web',
+  },
+  endpointId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Endpoint',
+    default: null,
   },
   priorContext: {
     type: String,
@@ -185,6 +192,8 @@ const callSchema = new mongoose.Schema({
 });
 
 callSchema.index({ userId: 1, workspaceId: 1, createdAt: -1 });
+// An endpoint's recent sessions, newest first.
+callSchema.index({ endpointId: 1, createdAt: -1 }, { partialFilterExpression: { endpointId: { $type: 'objectId' } } });
 
 
 // The two queries a collections desk runs every morning: promises falling due,

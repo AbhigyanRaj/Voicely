@@ -1,3 +1,8 @@
+// Test-only secrets, so suites that sign tokens or encrypt provider keys run
+// anywhere -- CI sets neither. Never used outside the test process.
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+process.env.ENCRYPTION_KEY ||= '0'.repeat(63) + '1';
+
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 
