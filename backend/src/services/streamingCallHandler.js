@@ -238,7 +238,11 @@ class StreamingCallHandler extends EventEmitter {
       this.borrower = this.call?.borrower || null;
       this.systemPrompt = this.endpoint
         ? buildEndpointPrompt(this.endpoint, this.language)
-        : buildSystemPrompt(this.module, this.customerName, this.language, this.borrower);
+        : this.module?.kind === 'general'
+          // A general sandbox demo: the plain voice-agent prompt, not the
+          // collections call script and its conduct rules.
+          ? buildEndpointPrompt({ name: this.module.scenarioName || this.module.name, instructions: this.module.systemPrompt }, this.language)
+          : buildSystemPrompt(this.module, this.customerName, this.language, this.borrower);
 
       logger.info(`Conversational Call Handler initialized for ${this.customerName}`);
       return true;
@@ -336,7 +340,9 @@ class StreamingCallHandler extends EventEmitter {
   _applyInstruction(text) {
     this.systemPrompt = this.endpoint
       ? buildEndpointPrompt({ ...this.endpoint.toObject?.() ?? this.endpoint, instructions: text }, this.language)
-      : buildSystemPrompt({ ...this.module, systemPrompt: text }, this.customerName, this.language, this.borrower);
+      : this.module?.kind === 'general'
+        ? buildEndpointPrompt({ name: this.module.scenarioName || this.module.name, instructions: text }, this.language)
+        : buildSystemPrompt({ ...this.module, systemPrompt: text }, this.customerName, this.language, this.borrower);
     this.pendingInstruction = null;
 
     // Anything generated ahead of time was written under the old persona, and

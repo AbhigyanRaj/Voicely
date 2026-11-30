@@ -190,6 +190,15 @@ const handleCallCompletion = async (callSid, sessionData) => {
       const { getDemoAgentModule } = await import('../config/demoAgents.js');
       const demoModule = getDemoAgentModule(call.demoAgentId, 'Female', call.selectedLanguage);
       if (!demoModule) return;
+      // General demos are not collections calls: keep the transcript, skip the
+      // collections analysis (it would only spend the platform's LLM budget).
+      if (demoModule.kind === 'general') {
+        call.status = 'completed';
+        call.duration = Math.floor((Date.now() - call.createdAt.getTime()) / 1000);
+        call.transcription = sessionData.callHandler.chatHistory;
+        await call.save();
+        return;
+      }
       module = {
         name: demoModule.name,
         type: 'custom',

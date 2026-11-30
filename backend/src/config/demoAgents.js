@@ -39,6 +39,43 @@ const personaName = (language, gender) => {
 };
 
 export const SCENARIOS = {
+  // General demos: what any developer might build. They run on the plain
+  // voice-agent prompt (services/endpointAgent.js), not the collections rules.
+  'demo-agent-support': {
+    kind: 'general',
+    name: 'Customer support',
+    blurb: 'An online store’s support line: order status, delivery, returns.',
+    persona: (name) => `You are ${name}, a customer support agent for Acme Home, an online store that sells home and kitchen products.
+Help the caller with order status, delivery, returns and refunds. Ask for the order number when you need it.
+This is a demo, so use these facts: any order number the caller gives was shipped yesterday and arrives in two days. Returns are accepted within 10 days of delivery and refunds reach the original payment method in 5 to 7 working days.
+If you cannot solve something, offer to raise a ticket and give the ticket number AC-4821.`,
+    questions: [],
+    greetings: {
+      hi: (name) => `नमस्ते, मैं ${name}, कस्टमर सपोर्ट से बोल रही हूँ। मैं आपकी क्या मदद कर सकती हूँ?`,
+      mr: (name) => `नमस्कार, मी ${name}, कस्टमर सपोर्टमधून बोलतेय. मी तुमची काय मदत करू शकते?`,
+      ta: (name) => `வணக்கம், நான் ${name}, வாடிக்கையாளர் சேவையிலிருந்து பேசுகிறேன். நான் உங்களுக்கு எப்படி உதவ முடியும்?`,
+      te: (name) => `నమస్కారం, నేను ${name}, కస్టమర్ సపోర్ట్ నుండి మాట్లాడుతున్నాను. నేను మీకు ఎలా సహాయం చేయగలను?`,
+      bn: (name) => `নমস্কার, আমি ${name}, কাস্টমার সাপোর্ট থেকে বলছি। আমি আপনাকে কীভাবে সাহায্য করতে পারি?`,
+      'en-US': (name) => `Hi, this is ${name} from customer support. How can I help you today?`,
+    },
+  },
+  'demo-agent-booking': {
+    kind: 'general',
+    name: 'Appointment booking',
+    blurb: 'A clinic front desk: book, move or cancel an appointment.',
+    persona: (name) => `You are ${name}, the front desk assistant at Sunrise Clinic, a family clinic open Monday to Saturday, 9 am to 7 pm.
+Help the caller book, move or cancel an appointment with Dr. Mehta (general physician) or Dr. Rao (paediatrician). Ask for the patient's name, the doctor, and a preferred day and time.
+Appointments are every 30 minutes. This is a demo, so every slot is free except tomorrow at 11 am; if they ask for that one, offer 11:30 or 12. Confirm the booking back in one sentence. The consultation fee is 500 rupees, paid at the clinic.`,
+    questions: [],
+    greetings: {
+      hi: (name) => `नमस्ते, मैं ${name}, क्लिनिक से बोल रही हूँ। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?`,
+      mr: (name) => `नमस्कार, मी ${name}, क्लिनिकमधून बोलतेय. तुम्हाला अपॉइंटमेंट बुक करायची आहे का?`,
+      ta: (name) => `வணக்கம், நான் ${name}, கிளினிக்கிலிருந்து பேசுகிறேன். நீங்கள் அப்பாயிண்ட்மென்ட் பதிவு செய்ய விரும்புகிறீர்களா?`,
+      te: (name) => `నమస్కారం, నేను ${name}, క్లినిక్ నుండి మాట్లాడుతున్నాను. మీరు అపాయింట్‌మెంట్ బుక్ చేసుకోవాలనుకుంటున్నారా?`,
+      bn: (name) => `নমস্কার, আমি ${name}, ক্লিনিক থেকে বলছি। আপনি কি একটা অ্যাপয়েন্টমেন্ট বুক করতে চান?`,
+      'en-US': (name) => `Hello, this is ${name} from the clinic front desk. Would you like to book an appointment?`,
+    },
+  },
   'demo-agent-emi-reminder': {
     name: 'EMI reminder',
     blurb: 'Calls a borrower a few days past due and asks when they can pay.',
@@ -168,7 +205,6 @@ const LEGACY_IDS = {
   'demo-agent-calm': 'demo-agent-emi-reminder',
   'demo-agent-enthusiastic': 'demo-agent-emi-reminder',
   'demo-agent-feedback': 'demo-agent-emi-reminder',
-  'demo-agent-support': 'demo-agent-emi-reminder',
 };
 
 export const resolveScenarioId = (id) =>
@@ -202,6 +238,8 @@ export function getDemoAgentModule(demoAgentId, voiceGender = 'Female', language
     language: key,
     voiceId: spec.voiceId,
     personaName: name,
+    // 'general' demos use the plain voice-agent prompt; the rest are collections calls.
+    kind: scenario.kind || 'collections',
     systemPrompt: (nativeVariant?.persona || scenario.persona)(name),
     questions: (nativeVariant?.questions || scenario.questions)
       .map((question, i) => ({ order: i + 1, question })),

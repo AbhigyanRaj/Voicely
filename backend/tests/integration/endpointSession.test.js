@@ -216,6 +216,23 @@ describe('endpoint session (developer protocol)', () => {
 });
 
 describe('sandbox session (unchanged)', () => {
+  it('runs a general demo on the plain voice prompt, not the collections script', async () => {
+    const callSid = `browser_sandbox_${Math.random().toString(36).slice(2)}`;
+    await Call.create({
+      twilioCallSid: callSid, demoAgentId: 'demo-agent-booking', customerName: 'Guest',
+      phoneNumber: 'browser', selectedLanguage: 'en-US', status: 'in-progress',
+    });
+    const ws = new FakeSocket();
+    handleSessionConnection(ws, { url: '/api/streams/browser?sampleRate=16000', headers: { host: 'test' }, socket: { remoteAddress: '127.0.0.1' } });
+    ws.emit('message', Buffer.from(JSON.stringify({ event: 'start', start: { callSid, streamSid: 'stream-2' } })), false);
+    await waitFor(() => ws.json().find(m => m.event === 'ready'));
+    deepgrams[0].emit('finalTranscript', { text: 'Book me with Dr Mehta tomorrow', confidence: 0.95, speechFinal: true });
+    await waitFor(() => llmCalls.length > 0);
+    expect(llmCalls[0].systemPrompt).toContain('Sunrise Clinic');
+    expect(llmCalls[0].systemPrompt).not.toContain('IDENTITY FIRST');
+    ws.close(1000, 'done');
+  });
+
   it('still speaks the original event protocol on the platform keys', async () => {
     const callSid = `browser_sandbox_${Math.random().toString(36).slice(2)}`;
     await Call.create({

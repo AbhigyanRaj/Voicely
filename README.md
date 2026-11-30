@@ -14,13 +14,13 @@ Talk to an agent in the browser in seconds, or create an endpoint, get a key, an
 | :--- | :--- | :--- |
 | **What** | Talk to a demo agent or your own script in the browser | Your own voice agent, reachable from any app over `wss://…/api/v1/s2s` |
 | **Who pays the providers** | Voicely (time-limited sessions) | You: sessions run on **your own** Deepgram, Groq and Cartesia keys |
-| **Setup** | None | Add three provider keys in Settings, create an endpoint, copy its key |
+| **Setup** | None | Add three provider keys, create an endpoint, copy its key |
 
 Endpoint sessions never fall back to Voicely's keys: if one of the three is missing, the session is refused with a message saying which.
 
 ## Endpoints in three steps
 
-1. **Settings → Provider keys.** Paste your Deepgram, Groq and Cartesia keys. Each is checked with its provider, stored encrypted, and never shown again (only its last four characters).
+1. **Provider keys.** Paste your Deepgram, Groq and Cartesia keys. Each is checked with its provider, stored encrypted, and never shown again (only its last four characters).
 2. **Endpoints → New endpoint.** Give it a name, instructions, an optional first line, a language and a voice. Copy the `vk_live_…` key; only its hash is stored.
 3. **Connect.**
 

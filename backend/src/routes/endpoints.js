@@ -73,6 +73,31 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+/** Every session across the caller's endpoints, newest first. */
+router.get('/sessions', async (req, res, next) => {
+  try {
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const calls = await Call.find({ userId: req.user._id, source: 'api' })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select('endpointId moduleName status duration transcription createdAt');
+    res.json({
+      success: true,
+      sessions: calls.map(c => ({
+        id: String(c._id),
+        endpointId: c.endpointId ? String(c.endpointId) : null,
+        endpointName: c.moduleName,
+        status: c.status,
+        seconds: c.duration || 0,
+        transcript: c.transcription || '',
+        startedAt: c.createdAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/', async (req, res, next) => {
   try {
     const parsed = CreateSchema.safeParse(req.body || {});

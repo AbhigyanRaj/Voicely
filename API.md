@@ -6,7 +6,7 @@ Production host: `wss://voicely-api-qj5r.onrender.com` (REST under `https://voic
 
 ## Before you connect
 
-1. **Provider keys.** In the dashboard, Settings → Provider keys, add your own **Deepgram** (speech to text), **Groq** (language model) and **Cartesia** (text to speech) keys. Sessions run on your accounts and are billed to you by those providers. Voicely never substitutes its own keys: if one is missing, the session is refused (close code `4009`).
+1. **Provider keys.** In the dashboard's **Provider keys** page, add your own **Deepgram** (speech to text), **Groq** (language model) and **Cartesia** (text to speech) keys. Sessions run on your accounts and are billed to you by those providers. Voicely never substitutes its own keys: if one is missing, the session is refused (close code `4009`).
 2. **An endpoint.** Endpoints → New endpoint: name, instructions, optional first line, language, voice. You get a key like `vk_live_…` once. Only its hash is stored; if you lose it, make a new one (the old one stops working at once).
 
 ## Connect

@@ -31,7 +31,8 @@ describe('every scenario in every language', () => {
     expect(agent.language).toBe(lang === 'en-US' ? 'en-US' : lang);
     expect(agent.greeting.length).toBeGreaterThan(10);
     expect(agent.systemPrompt.length).toBeGreaterThan(50);
-    expect(agent.questions.length).toBeGreaterThan(0);
+    // General demos converse freely; only the collections calls follow a script.
+    if (agent.kind !== 'general') expect(agent.questions.length).toBeGreaterThan(0);
     expect(agent.voiceId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -91,6 +92,15 @@ describe('language decides the persona, not the scenario', () => {
 });
 
 describe('the scenarios themselves', () => {
+  it('offers general demos alongside the payment reminder', () => {
+    for (const id of ['demo-agent-support', 'demo-agent-booking']) {
+      const m = getDemoAgentModule(id, 'Female', 'hi');
+      expect(m.kind).toBe('general');
+      expect(m.greeting).toMatch(/[\u0900-\u097F]/);
+    }
+    expect(getDemoAgentModule('demo-agent-emi-reminder', 'Female', 'en-US').kind).toBe('collections');
+  });
+
   it('covers reminder, dispute and hardship', () => {
     expect(SCENARIO_IDS).toContain('demo-agent-emi-reminder');
     expect(SCENARIO_IDS).toContain('demo-agent-dispute');
@@ -126,7 +136,6 @@ describe('ids that used to encode a language', () => {
     ['demo-agent-hindi-dispute', 'demo-agent-dispute'],
     // Sales-era ids, so an old saved Call row still renders.
     ['demo-agent-calm', 'demo-agent-emi-reminder'],
-    ['demo-agent-support', 'demo-agent-emi-reminder'],
   ])('%s resolves to %s', (legacy, expected) => {
     expect(resolveScenarioId(legacy)).toBe(expected);
   });

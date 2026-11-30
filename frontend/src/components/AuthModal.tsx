@@ -40,7 +40,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, defaultTab = 'login'
   useEffect(() => {
     if (user) {
       onClose();
-      navigate('/today');
+      navigate('/endpoints');
     }
   }, [user, onClose, navigate]);
 

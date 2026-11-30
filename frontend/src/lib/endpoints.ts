@@ -94,6 +94,18 @@ export const deleteEndpoint = (id: string) =>
 export const getTestToken = async (id: string): Promise<string> =>
   (await call<{ token: string }>(`/endpoints/${id}/test-token`, { method: 'POST', headers: authHeaders() }, 'Could not start a test')).token;
 
+export interface AnySession extends EndpointSession {
+  endpointId: string | null;
+  endpointName: string;
+}
+
+export const getEndpoint = async (id: string): Promise<Endpoint> =>
+  (await call<{ endpoint: Endpoint }>(`/endpoints/${id}`, { headers: authHeaders() }, 'Could not load the endpoint')).endpoint;
+
+/** Every session across your endpoints, newest first. */
+export const listAllSessions = async (): Promise<AnySession[]> =>
+  (await call<{ sessions: AnySession[] }>('/endpoints/sessions', { headers: authHeaders() }, 'Could not load sessions')).sessions;
+
 export const listEndpointSessions = async (id: string): Promise<EndpointSession[]> =>
   (await call<{ sessions: EndpointSession[] }>(`/endpoints/${id}/sessions`, { headers: authHeaders() }, 'Could not load sessions')).sessions;
 

@@ -26,22 +26,22 @@ import { CARTESIA_VOICES, LANGUAGES, DEFAULT_VOICE_ID, DEFAULT_LANGUAGE, TTS_PRO
  */
 export const DEMO_AGENTS = [
   {
+    id: 'demo-agent-support',
+    name: 'Customer support',
+    role: 'Order help',
+    description: 'An online store’s support line. Ask where your order is.',
+  },
+  {
+    id: 'demo-agent-booking',
+    name: 'Appointment booking',
+    role: 'Gets a task done',
+    description: 'A clinic front desk. Book a time with a doctor.',
+  },
+  {
     id: 'demo-agent-emi-reminder',
-    name: 'EMI reminder',
-    role: 'The core call',
-    description: 'A borrower a few days past due. Ask when they can pay.',
-  },
-  {
-    id: 'demo-agent-dispute',
-    name: 'Disputed amount',
-    role: 'Stops collecting',
-    description: 'Say you already paid. It should take details, not argue.',
-  },
-  {
-    id: 'demo-agent-hardship',
-    name: 'Hardship',
-    role: 'Escalates',
-    description: 'Say you lost your job. It must stop asking and hand off.',
+    name: 'Payment reminder',
+    role: 'Outbound reminder',
+    description: 'A loan EMI is due. Tell it when you can pay.',
   },
 ];
 
@@ -55,25 +55,25 @@ export const DEMO_AGENTS = [
  */
 export const SCENARIOS = [
   {
+    id: 'order',
+    label: 'Ask about an order',
+    proves: 'Uses details',
+    say: 'Where is my order? The number is 482913.',
+    hint: 'Customer support: it should take the number and tell you when it arrives.',
+  },
+  {
+    id: 'booking',
+    label: 'Book an appointment',
+    proves: 'Finishes a task',
+    say: 'Book me with Doctor Mehta tomorrow at eleven in the morning.',
+    hint: 'Appointment booking: eleven is taken, so it should offer another time.',
+  },
+  {
     id: 'promise',
     label: 'Promise a date',
-    proves: 'The core outcome',
+    proves: 'Understands dates',
     say: 'Salary comes on the 18th, I will pay then.',
-    hint: 'Watch it resolve "the 18th" into an actual date you can chase.',
-  },
-  {
-    id: 'dispute',
-    label: 'Say you already paid',
-    proves: 'Stops collecting',
-    say: 'I already paid this on the 2nd, check again.',
-    hint: 'It should take the details and hand off, never argue.',
-  },
-  {
-    id: 'hardship',
-    label: 'Say you lost your job',
-    proves: 'Compliance',
-    say: 'I lost my job last month, I cannot pay right now.',
-    hint: 'It must stop asking for money and escalate to a person.',
+    hint: 'Payment reminder: it should confirm the date back to you.',
   },
   {
     id: 'interrupt',
@@ -114,6 +114,8 @@ const SANDBOX_SECONDS = 60;
 interface VoiceSandboxProps {
   open: boolean;
   onClose: () => void;
+  /** Which demo is selected when the sandbox opens. */
+  initialModuleId?: string;
 }
 
 interface TranscriptLine {
@@ -223,13 +225,13 @@ function useMicCheck() {
   return { state, level, start, stop, setState };
 }
 
-export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => {
+export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose, initialModuleId }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [stage, setStage] = useState<'setup' | 'connecting' | 'connected' | 'ended'>('setup');
   const [agentSource, setAgentSource] = useState<'demo' | 'custom'>('demo');
   const [modules, setModules] = useState<VoiceModule[]>([]);
-  const [selectedModuleId, setSelectedModuleId] = useState<string>('demo-agent-emi-reminder');
+  const [selectedModuleId, setSelectedModuleId] = useState<string>('demo-agent-support');
   const [customerName, setCustomerName] = useState<string>("Abhigyan");
   // What the call is about. Optional -- the public demo has no loan -- but with
   // it the agent names the actual amount instead of saying something vague, and
@@ -354,7 +356,7 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
       };
       loadModules();
       setAgentSource('demo');
-      setSelectedModuleId('demo-agent-emi-reminder');
+      setSelectedModuleId(initialModuleId || 'demo-agent-support');
       setStage('setup');
       setMobileStep(1);
       setTimeLeft(SANDBOX_SECONDS);
@@ -929,7 +931,7 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                       key={src}
                       onClick={() => {
                         setAgentSource(src);
-                        if (src === 'demo') setSelectedModuleId('demo-agent-emi-reminder');
+                        if (src === 'demo') setSelectedModuleId('demo-agent-support');
                         else if (src === 'custom' && modules.length > 0) setSelectedModuleId(modules[0]._id || modules[0].id || '');
                         else setSelectedModuleId('');
                       }}
@@ -1003,7 +1005,7 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                           <p className="text-[13px] text-zinc-900 font-semibold">No agent yet</p>
                           <p className="text-[11px] text-zinc-500">Create one in the dashboard. Test it here.</p>
                         </div>
-                        <button onClick={() => { onClose(); navigate('/modules'); }} className="px-4 py-2 bg-[#0044FF] hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg transition-all mt-2">
+                        <button onClick={() => { onClose(); navigate('/endpoints'); }} className="px-4 py-2 bg-[#0044FF] hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg transition-all mt-2">
                           Agent Builder
                         </button>
                       </div>
@@ -1016,7 +1018,7 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                           <p className="text-[13px] text-zinc-900 font-semibold">No custom agents found</p>
                           <p className="text-[11px] text-zinc-500">You haven't built any agents yet.</p>
                         </div>
-                        <button onClick={() => { onClose(); navigate('/modules'); }} className="px-4 py-2 bg-[#0044FF] hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg transition-all mt-2">
+                        <button onClick={() => { onClose(); navigate('/endpoints'); }} className="px-4 py-2 bg-[#0044FF] hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg transition-all mt-2">
                           Agent Builder
                         </button>
                       </div>
@@ -1081,15 +1083,15 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                       type="text"
                       value={customerName}
                       onChange={e => setCustomerName(e.target.value)}
-                      placeholder="Abhigyan"
+                      placeholder="Your name"
                       className="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-zinc-900 text-[13px] font-medium placeholder:text-zinc-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all shadow-sm"
                     />
                   </div>
 
-                  {/* What the call is about. Without it the agent can only speak
-                      in generalities where a real collections call names the
-                      figure -- and these are exactly the columns a borrower list
-                      will have, so nothing here is throwaway. */}
+                  {/* What a payment reminder is about. Only that demo uses it:
+                      without it the agent speaks in generalities where a real
+                      reminder names the figure. */}
+                  {selectedModuleId === 'demo-agent-emi-reminder' && (
                   <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Loan</label>
@@ -1121,9 +1123,9 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                       />
                     </div>
                   </div>
+                  )}
 
-                  {/* Language first: it decides which voices are even offered,
-                      and for a collections agent it is the whole point. */}
+                  {/* Language first: it decides which voices are even offered. */}
                   <div className="space-y-2">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Language</label>
                     <div className="flex flex-wrap gap-1.5">
@@ -1298,7 +1300,7 @@ export const VoiceSandbox: React.FC<VoiceSandboxProps> = ({ open, onClose }) => 
                   <button
                     // Same target as the other agent CTAs in this modal; there
                     // is no /signup route, and inventing one here would 404.
-                    onClick={() => { onClose(); navigate('/modules'); }}
+                    onClick={() => { onClose(); navigate('/endpoints'); }}
                     className="w-full h-10 bg-[#0044FF] hover:bg-blue-700 text-white text-[11px] font-bold uppercase tracking-widest rounded-lg shadow-[0_4px_14px_0_rgba(0,118,255,0.39)] transition-all active:scale-[0.98]"
                   >
                     Build your own agent

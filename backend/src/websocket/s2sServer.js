@@ -158,7 +158,7 @@ export function setupS2SWebSocket() {
         return refuse(ws, {
           close: CLOSE.missingKeys,
           code: 'missing_provider_keys',
-          message: `Add your ${missing.map(labelFor).join(', ')} key${missing.length > 1 ? 's' : ''} in Settings. Endpoints run on your own provider keys.`,
+          message: `Add your ${missing.map(labelFor).join(', ')} key${missing.length > 1 ? 's' : ''} on the Provider keys page. Endpoints run on your own provider keys.`,
           missing,
         });
       }

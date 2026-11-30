@@ -156,6 +156,10 @@ describe('endpoints API', () => {
     await Call.create({ twilioCallSid: 's2s_x', userId: user._id, endpointId: body.endpoint.id, customerName: 'Caller', phoneNumber: 'api', source: 'api', status: 'completed', duration: 42, transcription: 'User: hi' });
     const sessionsRes = await request(app).get(`/api/v1/endpoints/${body.endpoint.id}/sessions`).set(auth).expect(200);
     expect(sessionsRes.body.sessions[0]).toMatchObject({ seconds: 42, transcript: 'User: hi', status: 'completed' });
+    const all = await request(app).get('/api/v1/endpoints/sessions').set(auth).expect(200);
+    expect(all.body.sessions[0]).toMatchObject({ endpointId: body.endpoint.id, seconds: 42 });
+    const other = await newUser();
+    expect((await request(app).get('/api/v1/endpoints/sessions').set(other.auth).expect(200)).body.sessions).toHaveLength(0);
   });
 });
 

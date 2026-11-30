@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { Code as KitCode } from './app/ui';
 import { Link } from 'react-router-dom';
 import { s2sUrl } from '../lib/endpoints';
 
@@ -7,50 +8,33 @@ import { s2sUrl } from '../lib/endpoints';
  * Mirrors API.md at the repository root; keep the two in step.
  */
 
-const Code: React.FC<{ code: string; label?: string }> = ({ code, label }) => {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="border border-rule rounded-panel bg-white mb-5 overflow-hidden">
-      <div className="flex items-center justify-between px-3.5 py-2 border-b border-rule bg-paper-2">
-        <span className="text-[12px] text-ink-3">{label}</span>
-        <button
-          onClick={() => { navigator.clipboard.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }}
-          className="text-[12px] text-signal hover:underline"
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <pre className="text-[12.5px] leading-relaxed p-3.5 overflow-x-auto"><code>{code}</code></pre>
-    </div>
-  );
-};
+const Code: React.FC<{ code: string; label?: string }> = ({ code, label }) => (
+  <div style={{ marginBottom: 20 }}><KitCode code={code} label={label} /></div>
+);
 
 const H2: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => (
-  <h2 id={id} className="font-display text-[21px] font-semibold mt-11 mb-3 scroll-mt-6">{children}</h2>
+  <h2 id={id} className="k-h2" style={{ marginTop: 48, marginBottom: 12, scrollMarginTop: 24 }}>{children}</h2>
 );
 const P: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="text-[15px] text-ink-2 leading-relaxed mb-4">{children}</p>
+  <p className="k-body" style={{ marginBottom: 16, fontSize: 16 }}>{children}</p>
 );
 const C: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <code className="text-[13px] bg-paper-2 px-1 py-0.5 rounded">{children}</code>
+  <code className="k-mono" style={{ background: 'var(--k-soft)', padding: '1px 6px', borderRadius: 6 }}>{children}</code>
 );
 
 const Table: React.FC<{ head: string[]; rows: React.ReactNode[][] }> = ({ head, rows }) => (
-  <div className="overflow-x-auto mb-5">
-    <table className="w-full text-[14px] border-collapse">
-      <thead>
-        <tr>{head.map(h => <th key={h} className="text-left font-medium text-ink-3 border-b border-rule py-2 pr-4">{h}</th>)}</tr>
-      </thead>
+  <div className="k-card" style={{ padding: '16px 8px', marginBottom: 20, overflowX: 'auto' }}>
+    <table className="k-table">
+      <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>
-        {rows.map((r, i) => (
-          <tr key={i}>{r.map((c, j) => <td key={j} className="align-top border-b border-rule py-2 pr-4 text-ink-2">{c}</td>)}</tr>
-        ))}
+        {rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}
       </tbody>
     </table>
   </div>
 );
 
-const ApiDocsPage: React.FC = () => {
+/** The docs themselves, shared by the in-app /docs page and the public /developer/docs. */
+export const DocsContent: React.FC<{ inApp?: boolean }> = ({ inApp = false }) => {
   const url = s2sUrl();
 
   const node = `// Talk to an endpoint from a WAV file: node talk.mjs question.wav
@@ -135,10 +119,9 @@ async def main():
 asyncio.run(main())`;
 
   return (
-    <div className="min-h-screen bg-paper">
-      <div className="max-w-[78ch] mx-auto px-6 pt-12 pb-24">
-        <Link to="/endpoints" className="text-[13px] text-ink-3 hover:text-signal">← Endpoints</Link>
-        <h1 className="font-display text-[34px] font-semibold tracking-tight mt-4 mb-3">Speech to speech API</h1>
+    <div style={{ maxWidth: '78ch' }}>
+        {!inApp && <Link to="/" className="k-wordmark" style={{ display: 'inline-block', marginBottom: 28 }}>voicely</Link>}
+        <h1 className="k-title" style={{ fontSize: inApp ? 32 : 44, marginBottom: 12 }}>Speech to speech API</h1>
         <P>
           One WebSocket. Stream a caller’s voice in and get your agent’s voice back, with live transcripts,
           interruptions handled for you and sub-second turns. Each endpoint is an agent you configure in the
@@ -146,12 +129,12 @@ asyncio.run(main())`;
         </P>
 
         <H2 id="start">Get started</H2>
-        <ol className="list-decimal pl-5 space-y-2 text-[15px] text-ink-2 leading-relaxed mb-4">
+        <ol className="k-body" style={{ paddingLeft: 20, display: 'grid', gap: 8, marginBottom: 16, fontSize: 16, listStyle: 'decimal' }}>
           <li>
-            In <Link to="/settings#provider-keys" className="text-signal hover:underline">Settings</Link>, add your own Deepgram,
+            In <Link to="/keys" className="k-link">Provider keys</Link>, add your own Deepgram,
             Groq and Cartesia keys. Endpoints run on your accounts: Deepgram hears, Groq thinks, Cartesia speaks.
           </li>
-          <li>In <Link to="/endpoints" className="text-signal hover:underline">Endpoints</Link>, create an endpoint and copy its key. It is shown once.</li>
+          <li>In <Link to="/endpoints" className="k-link">Endpoints</Link>, create an endpoint and copy its key. It is shown once.</li>
           <li>Connect to <C>{url}</C> and stream audio.</li>
         </ol>
 
@@ -208,9 +191,15 @@ asyncio.run(main())`;
         <Code label="Node: a WAV file in, the reply out" code={node} />
         <Code label="Browser: microphone and speakers" code={browser} />
         <Code label="Python" code={python} />
-      </div>
     </div>
   );
 };
+
+/** Public docs: the same content on the app's canvas. */
+const ApiDocsPage: React.FC = () => (
+  <div className="kit" style={{ minHeight: '100vh' }}>
+    <div className="k-page" style={{ paddingTop: 48 }}><DocsContent /></div>
+  </div>
+);
 
 export default ApiDocsPage;

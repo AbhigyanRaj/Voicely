@@ -27,13 +27,13 @@ describe('matchedScenarios', () => {
     // checklist never ticks.
     expect(matchedScenarios('my salary comes on the 18th so I will pay then'))
       .toContain('promise');
-    expect(matchedScenarios('look I lost my job, cannot manage right now'))
-      .toContain('hardship');
+    expect(matchedScenarios('hi, where is my order? number 482913'))
+      .toContain('order');
   });
 
   it('survives the casing and punctuation a transcript brings', () => {
-    expect(matchedScenarios("I ALREADY paid this, on the 2nd — check again!"))
-      .toContain('dispute');
+    expect(matchedScenarios("BOOK me with DOCTOR Mehta -- tomorrow!"))
+      .toContain('booking');
   });
 
   it('matches a transcript that came back in Hindi', () => {
@@ -60,7 +60,7 @@ describe('matchedScenarios', () => {
   });
 
   it('needs two content words, not one', () => {
-    // "salary" alone comes up constantly in a collections call.
+    // "salary" alone comes up constantly in a payment call.
     expect(matchedScenarios('my salary')).toEqual([]);
   });
 
