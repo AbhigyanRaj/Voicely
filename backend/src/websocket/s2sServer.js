@@ -106,6 +106,13 @@ function refuse(ws, { close, code, message, ...rest }) {
     ws.send(JSON.stringify({ type: 'error', code, message, ...rest }));
     // Close reasons are capped at 123 bytes by the protocol.
     ws.close(close, message.slice(0, 120));
+    // Behind a proxy (Render) the closing handshake can stall, leaving the
+    // client holding an open socket after it was told why. The close frame is
+    // already sent, so ending the connection keeps the client's close code.
+    const hardStop = setTimeout(() => {
+      if (ws.readyState !== ws.CLOSED) ws.terminate();
+    }, 1500);
+    hardStop.unref?.();
   }
 }
 
